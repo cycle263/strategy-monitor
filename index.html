@@ -59,8 +59,8 @@ function render(s) {
   `));
 
   // 中证红利低波
-  const h = s.CSIH30269 || {};
-  cards.push(card('中证红利低波 H30269', `
+  const h = s.h30269 || {};
+  cards.push(card('中证红利低波 h30269', `
     ${tempBar('PE分位', h.pe_pct, TIPS.h_pe)}
     ${tempBar('PB分位', h.pb_pct, TIPS.h_pb)}
     <div class="metric"><span class="tip" data-tooltip="${TIPS.h_div}">股息率</span> ${fmtPct(h.dividend_yield)}</div>
