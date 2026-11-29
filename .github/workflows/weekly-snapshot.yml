@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # 关键：授予写入仓库内容的权限
     steps:
       - uses: actions/checkout@v4
 
