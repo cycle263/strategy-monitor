@@ -23,6 +23,7 @@
 - 60 日动量趋势对比图：观察三端资产的方向、斜率和相对强弱。
 - 中证红利低波 PE / PB 分位趋势图：随每周快照持续积累。
 - 策略健康度与观察提示：只提示需要人工复核的逻辑，不给出调仓建议。
+- 手动更新：点击“最近更新”旁的刷新图标，输入具有 `Actions: write` 权限的 GitHub 个人访问令牌，即可触发工作流并自动刷新快照。
 
 ## 自动化架构
 
@@ -30,9 +31,12 @@ GitHub Actions 每周五 18:00（北京时间）执行：
 
 1. 安装 `requests`。
 2. 运行 `scripts/fetch_snapshot.py`，抓取估值与净值并更新 `snapshot.json`。
-3. 提交并推送快照，GitHub Pages 自动发布。
+3. 提交并推送快照。
+4. 调用 GitHub Pages 构建接口，发布更新后的静态页面。
 
 工作流使用 `concurrency` 防止手动触发与定时任务并发写入。
+
+页面手动更新直接调用 GitHub 官方 `workflow_dispatch` API。浏览器不会保存令牌，也不会把令牌发送到其他服务器；令牌仅用于当前更新请求和随后的运行状态轮询。建议使用仅授权 `strategy-monitor` 仓库、权限为 `Actions: write` 的 fine-grained PAT。
 
 ## 本地运行
 
