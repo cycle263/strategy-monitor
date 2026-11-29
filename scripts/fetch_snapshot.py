@@ -23,7 +23,7 @@ def fetch_danjuan_valuations():
 
 def fetch_fund_nav(fund_code):
     """用 AKShare 获取基金近期净值，返回 [(date, nav), ...]"""
-    df = ak.fund_open_fund_info_em(symbol=fund_code, indicator="单位净值走势")
+    df = ak.fund_em_daily(symbol=fund_code)
     df = df.tail(80)  # 约 4 个月交易日，足够算 60 日动量
     return [(str(r["净值日期"]), float(r["单位净值"])) for _, r in df.iterrows()]
 
