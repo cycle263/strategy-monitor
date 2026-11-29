@@ -62,8 +62,14 @@ function miniTrend(values, color) {
 function render(s) {
   document.getElementById('asof').textContent = '快照：' + (s.generated_at || '未知');
 
+  const raw = s.generated_at || '';
+  const dt = raw ? new Date(raw) : null;
+  const asofText = dt && !isNaN(dt)
+    ? dt.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+    : '未知';
+  document.getElementById('asof').textContent = '快照：' + asofText;
+  
   const cards = [];
-
   // 易方达
   const ef = s.efund || {};
   cards.push(card('易方达增强回报A', `
