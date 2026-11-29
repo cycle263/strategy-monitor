@@ -36,8 +36,8 @@ def compute_momentum(prices, lookback=60):
 def main():
     valuations = fetch_danjuan_valuations()
 
-    # 中证红利低波 H30269
-    h30269 = valuations.get("H30269", {})
+    # 中证红利低波 CSIH30269
+    CSIH30269 = valuations.get("CSIH30269", {})
 
     # 标普红利低波50：先尝试蛋卷，取不到就降级
     spcl = valuations.get("SPCLLHCP.SPI") or valuations.get("SPCLLHCP") or {}
@@ -51,10 +51,10 @@ def main():
 
     snapshot = {
         "generated_at": datetime.datetime.utcnow().isoformat() + "Z",
-        "h30269": {
-            "pe_pct": h30269.get("pe_pct"),
-            "pb_pct": h30269.get("pb_pct"),
-            "dividend_yield": h30269.get("dividend_yield"),
+        "CSIH30269": {
+            "pe_pct": CSIH30269.get("pe_pct"),
+            "pb_pct": CSIH30269.get("pb_pct"),
+            "dividend_yield": CSIH30269.get("dividend_yield"),
         },
         "spcl": {
             "covered": spcl_covered,
