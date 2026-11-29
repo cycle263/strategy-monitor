@@ -86,6 +86,26 @@ def main():
         "h30269_etf": h30269_etf,
     }
 
+    # 读取旧快照的 history，追加本周，保留最近12周
+    history = []
+    try:
+        with open("snapshot.json", "r", encoding="utf-8") as f:
+            old = json.load(f)
+            history = old.get("history", [])
+    except Exception:
+        pass
+    
+    history.append({
+        "date": snapshot["generated_at"][:10],
+        "h30269_pe_pct": snapshot["h30269"]["pe_pct"],
+        "h30269_pb_pct": snapshot["h30269"]["pb_pct"],
+        "h30269_dividend_yield": snapshot["h30269"]["dividend_yield"],
+        "efund_m60": snapshot["efund"]["momentum_60d"],
+        "spcl_m60": snapshot["spcl_etf"]["momentum_60d"],
+        "h30269_etf_m60": snapshot["h30269_etf"]["momentum_60d"],
+    })
+    snapshot["history"] = history[-12:]
+
     with open("snapshot.json", "w", encoding="utf-8") as f:
         json.dump(snapshot, f, ensure_ascii=False, indent=2)
 
