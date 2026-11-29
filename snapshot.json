@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-11-29T05:02:38.029296Z",
-  "h30269": {
-    "pe_pct": null,
-    "pb_pct": null,
-    "dividend_yield": null
+  "generated_at": "2026-11-29T05:07:36.036575Z",
+  "CSIH30269": {
+    "pe_pct": 0.8,
+    "pb_pct": 0.694,
+    "dividend_yield": 0.0444
   },
   "spcl": {
     "covered": false,
