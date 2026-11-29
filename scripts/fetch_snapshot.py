@@ -13,6 +13,10 @@ FUNDS = [
     ("008163", "spcl_etf"),
     ("007466", "h30269_etf"),
 ]
+ETF_FUNDS = [
+    ("512890", "h30269", "中证红利低波ETF"),
+    ("515450", "spcl", "标普红利低波50ETF"),
+]
 HISTORY_LABELS = [
     ("110017", "efund_m60"),
     ("008163", "spcl_m60"),
@@ -94,6 +98,18 @@ def build_fund_block(nav_pairs):
     }
 
 
+def build_nav_history_6m(nav_pairs, days=183):
+    if not nav_pairs:
+        return []
+    end_date = datetime.strptime(nav_pairs[-1][0], "%Y-%m-%d").date()
+    start_date = end_date - timedelta(days=days)
+    return [
+        {"date": date, "nav": nav}
+        for date, nav in nav_pairs
+        if date >= start_date.isoformat()
+    ]
+
+
 def backfill_history(navs_by_code, weeks=2):
     records = []
     today = datetime.now(timezone.utc).date()
@@ -165,6 +181,23 @@ def main():
             warnings.append(f"{code} 净值使用旧快照")
         fund_blocks[key] = block
 
+    etf_nav_history = {}
+    for code, key, name in ETF_FUNDS:
+        try:
+            nav_pairs = fetch_fund_nav(code, min_records=180, max_pages=9)
+            navs_by_code[code] = nav_pairs
+            nav_status[code] = {"status": "ok", "records": len(nav_pairs)}
+            series = build_nav_history_6m(nav_pairs)
+            if len(series) < 2:
+                raise ValueError("ETF NAV history has fewer than two valid records")
+        except Exception as exc:
+            nav_status[code] = {"status": "error", "records": 0}
+            series = previous.get("etf_nav_history", {}).get(key, {}).get("series", [])
+            if series:
+                nav_status[code]["status"] = "cache"
+            warnings.append(f"{code} ETF净值获取失败：{exc}")
+        etf_nav_history[key] = {"code": code, "name": name, "series": series}
+
     generated_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     snapshot = {
         "generated_at": generated_at,
@@ -184,6 +217,7 @@ def main():
         "efund": fund_blocks["efund"],
         "spcl_etf": fund_blocks["spcl_etf"],
         "h30269_etf": fund_blocks["h30269_etf"],
+        "etf_nav_history": etf_nav_history,
         "data_sources": {
             "valuation": {
                 "provider": "danjuan",

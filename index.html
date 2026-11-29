@@ -146,6 +146,13 @@
   .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+  .legend .zone i { height: 10px; border-radius: 3px; }
+  .nav-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px; }
+  .nav-stat { padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--line); }
+  .nav-stat .name { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; }
+  .nav-stat .name i { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+  .nav-stat .value { margin-top: 5px; color: var(--muted); font-size: 11px; }
+  .nav-stat .value strong { color: var(--text); font-variant-numeric: tabular-nums; }
   .chart-wrap { overflow-x: auto; }
   .chart-wrap svg { display: block; width: 100%; min-width: 620px; height: auto; font-family: inherit; }
   .empty-chart { padding: 36px 10px; text-align: center; color: var(--muted); font-size: 13px; background: #f8fafc; border-radius: 10px; }
@@ -171,6 +178,7 @@
     .header { flex-direction: column; }
     .asof { text-align: left; }
     .asof-line { justify-content: flex-start; }
+    .nav-stats { grid-template-columns: 1fr; }
     .summary-top { align-items: flex-start; flex-direction: column; }
     .card { padding: 16px; border-radius: 13px; }
   }
@@ -213,6 +221,16 @@
     </div>
     <div class="legend" id="momentum-legend"></div>
     <div class="chart-wrap" id="momentum-chart"></div>
+  </section>
+
+  <section class="card chart-card">
+    <div class="chart-head">
+      <div><h3>近6月ETF净值走势</h3><p>期初=100归一化对比；背景颜色表示近6个月相对高低</p></div>
+    </div>
+    <div class="nav-stats" id="nav-stats"></div>
+    <div class="legend" id="nav-legend"></div>
+    <div class="chart-wrap" id="nav-chart"></div>
+    <div class="note" id="nav-note"></div>
   </section>
 
   <section class="card chart-card">
@@ -518,7 +536,7 @@ function render(s) {
   renderCards(s, history, { h, sp, spEtf, ef, hEtf, pbTone, spTrend, efTrend, hTrend });
   renderHealth(s, history, { h, sp, spEtf, ef });
   renderInsights(s, history, { h, sp, spEtf, ef, hEtf });
-  renderCharts(history);
+  renderCharts(s, history);
 }
 
 function renderSummary(s, history, d) {
@@ -696,7 +714,7 @@ function renderInsights(s, history, d) {
   `;
 }
 
-function renderCharts(history) {
+function renderCharts(s, history) {
   const momentumSeries = [
     { name: '易方达增强回报A', key: 'efund_m60', color: COLORS.efund },
     { name: '标普红利低波联接', key: 'spcl_m60', color: COLORS.spcl },
@@ -705,12 +723,101 @@ function renderCharts(history) {
   document.getElementById('momentum-legend').innerHTML = momentumSeries.map(item => `<span><i style="background:${item.color}"></i>${item.name}</span>`).join('');
   document.getElementById('momentum-chart').innerHTML = lineChart(momentumSeries, { yFormat: v => (v * 100).toFixed(1) + '%', forceZero: true });
 
+  renderNavChart(s);
+
   const valuationSeries = [
     { name: 'PE分位', key: 'h30269_pe_pct', color: '#8b5cf6' },
     { name: 'PB分位', key: 'h30269_pb_pct', color: '#f43f5e' },
   ].map(item => ({ ...item, values: history.map(h => ({ date: h.date, value: h[item.key] })) }));
   document.getElementById('valuation-legend').innerHTML = valuationSeries.map(item => `<span><i style="background:${item.color}"></i>${item.name}</span>`).join('');
   document.getElementById('valuation-chart').innerHTML = lineChart(valuationSeries, { yMin: 0, yMax: 1, yFormat: v => (v * 100).toFixed(0) + '%' });
+}
+
+function navHistoryStats(values) {
+  if (values.length < 2) return null;
+  const first = values[0].value;
+  const last = values[values.length - 1].value;
+  let peak = first;
+  let maxDrawdown = 0;
+  for (const item of values) {
+    peak = Math.max(peak, item.value);
+    maxDrawdown = Math.min(maxDrawdown, item.value / peak - 1);
+  }
+  return {
+    startDate: values[0].date,
+    endDate: values[values.length - 1].date,
+    returnPct: last / first - 1,
+    maxDrawdown,
+  };
+}
+
+function renderNavChart(s) {
+  const navData = s.etf_nav_history || {};
+  const h30269 = navData.h30269 || {};
+  const spcl = navData.spcl || {};
+  const navSeries = [
+    { name: h30269.name || '中证红利低波ETF', code: h30269.code || '512890', color: COLORS.h30269, raw: h30269.series },
+    { name: spcl.name || '标普红利低波50ETF', code: spcl.code || '515450', color: COLORS.spcl, raw: spcl.series },
+  ].map(item => ({
+    ...item,
+    values: (Array.isArray(item.raw) ? item.raw : [])
+      .map(v => ({ date: String(v?.date || ''), value: Number(v?.nav) }))
+      .filter(v => v.date && Number.isFinite(v.value))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  }));
+
+  document.getElementById('nav-legend').innerHTML = navSeries
+    .map(item => `<span><i style="background:${item.color}"></i>${esc(item.name)}</span>`)
+    .join('') + [
+      { color: '#fee2e2', label: '高位区' },
+      { color: '#fef3c7', label: '中位区' },
+      { color: '#dcfce7', label: '低位区' },
+    ].map(item => `<span class="zone"><i style="background:${item.color}"></i>${item.label}</span>`).join('');
+  document.getElementById('nav-stats').innerHTML = navSeries.map(item => {
+    const stats = navHistoryStats(item.values);
+    if (!stats) {
+      return `<div class="nav-stat"><div class="name"><i style="background:${item.color}"></i>${esc(item.name)}</div><div class="value">暂无足够净值数据</div></div>`;
+    }
+    return `<div class="nav-stat"><div class="name"><i style="background:${item.color}"></i>${esc(item.name)} <span class="asset-code">${esc(item.code)}</span></div><div class="value">区间收益 <strong class="${tone(stats.returnPct)}">${fmtPct(stats.returnPct)}</strong> · 最大回撤 <strong class="neg">${fmtPct(stats.maxDrawdown)}</strong><br>${esc(stats.startDate)} 至 ${esc(stats.endDate)}</div></div>`;
+  }).join('');
+
+  const normalizedSeries = navSeries.map(item => {
+    const first = item.values[0]?.value;
+    return {
+      ...item,
+      values: item.values.map(v => ({ date: v.date, value: first ? v.value / first * 100 : null })),
+    };
+  });
+  const normalizedValues = normalizedSeries.flatMap(item => item.values.map(v => v.value)).filter(v => Number.isFinite(v));
+  const navNote = document.getElementById('nav-note');
+  if (normalizedValues.length < 2) {
+    navNote.textContent = '暂无可用于高低位分区的净值数据。';
+    document.getElementById('nav-chart').innerHTML = '<div class="empty-chart">历史记录不足，无法绘制净值走势。</div>';
+    return;
+  }
+
+  const navMin = Math.min(...normalizedValues);
+  const navMax = Math.max(...normalizedValues);
+  const navRange = navMax - navMin || 1;
+  const lowLine = navMin + navRange / 3;
+  const midLine = navMin + navRange / 2;
+  const highLine = navMin + navRange * 2 / 3;
+  navNote.textContent = `分区口径：各ETF净值先按自身期初归一化为100，再以合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近6个月相对位置，不代表估值高低或买卖信号。`;
+  document.getElementById('nav-chart').innerHTML = lineChart(normalizedSeries, {
+    yMin: navMin,
+    yMax: navMax,
+    yFormat: v => v.toFixed(1),
+    bands: [
+      { from: navMin, to: lowLine, color: '#dcfce7' },
+      { from: lowLine, to: highLine, color: '#fef3c7' },
+      { from: highLine, to: navMax, color: '#fee2e2' },
+    ],
+    referenceLines: [
+      { value: lowLine, color: '#16a34a', label: '低位线' },
+      { value: midLine, color: '#d97706', label: '中位线' },
+      { value: highLine, color: '#dc2626', label: '高位线' },
+    ],
+  });
 }
 
 function lineChart(series, options = {}) {
@@ -738,6 +845,22 @@ function lineChart(series, options = {}) {
   const yFormat = options.yFormat || (v => v.toFixed(2));
 
   let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="趋势图">`;
+  const plotRight = width - pad.r;
+  for (const band of options.bands || []) {
+    const bandTop = Math.max(pad.t, Math.min(y(band.from), y(band.to)));
+    const bandBottom = Math.min(pad.t + innerH, Math.max(y(band.from), y(band.to)));
+    if (bandBottom > bandTop) {
+      svg += `<rect x="${pad.l}" y="${bandTop.toFixed(1)}" width="${innerW}" height="${(bandBottom - bandTop).toFixed(1)}" fill="${band.color}"/>`;
+    }
+  }
+  for (const line of options.referenceLines || []) {
+    if (line.value < min || line.value > max) continue;
+    const lineY = y(line.value);
+    svg += `<line x1="${pad.l}" y1="${lineY.toFixed(1)}" x2="${plotRight}" y2="${lineY.toFixed(1)}" stroke="${line.color}" stroke-width="1.2" stroke-dasharray="${line.dash || '5 5'}"><title>${esc(line.label || '')} ${yFormat(line.value)}</title></line>`;
+    if (line.label) {
+      svg += `<text x="${plotRight - 6}" y="${(lineY - 5).toFixed(1)}" text-anchor="end" fill="${line.color}" font-size="10" font-weight="700">${esc(line.label)}</text>`;
+    }
+  }
   for (let i = 0; i <= 4; i++) {
     const value = max - (max - min) * i / 4;
     const gy = pad.t + innerH * i / 4;
