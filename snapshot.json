@@ -1,0 +1,20 @@
+{
+  "generated_at": "2026-11-29T05:02:38.029296Z",
+  "h30269": {
+    "pe_pct": null,
+    "pb_pct": null,
+    "dividend_yield": null
+  },
+  "spcl": {
+    "covered": false,
+    "pe_pct": null,
+    "pb_pct": null,
+    "dividend_yield": null
+  },
+  "efund": {
+    "latest_nav": 1.3971,
+    "nav_date": "2026-11-27",
+    "momentum_20d": -0.0025701434996787675,
+    "momentum_60d": -0.011252653927813161
+  }
+}
