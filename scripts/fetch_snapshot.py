@@ -98,7 +98,7 @@ def build_fund_block(nav_pairs):
     }
 
 
-def build_nav_history_6m(nav_pairs, days=183):
+def build_nav_history_12m(nav_pairs, days=365):
     if not nav_pairs:
         return []
     end_date = datetime.strptime(nav_pairs[-1][0], "%Y-%m-%d").date()
@@ -110,33 +110,33 @@ def build_nav_history_6m(nav_pairs, days=183):
     ]
 
 
-def backfill_history(navs_by_code, weeks=2):
+def backfill_history(navs_by_code, weeks=52):
     records = []
-    today = datetime.now(timezone.utc).date()
-    for i in range(weeks, 0, -1):
-        target = today - timedelta(weeks=i)
-        target -= timedelta(days=(target.weekday() - 4) % 7)
+    nav_dates = [date for pairs in navs_by_code.values() for date, _ in pairs]
+    if not nav_dates:
+        return records
+    latest = datetime.strptime(max(nav_dates), "%Y-%m-%d").date()
+    latest -= timedelta(days=(latest.weekday() - 4) % 7)
+    for i in range(weeks, -1, -1):
+        target = latest - timedelta(weeks=i)
         date_str = target.strftime("%Y-%m-%d")
         rec = {"date": date_str}
         for code, label in HISTORY_LABELS:
             pairs = navs_by_code.get(code, [])
             idx = next((j for j, (d, _) in enumerate(pairs) if d >= date_str), None)
             rec[label] = pairs[idx][1] / pairs[idx - 60][1] - 1 if idx is not None and idx >= 60 else None
-        rec["h30269_pe_pct"] = None
-        rec["h30269_pb_pct"] = None
-        rec["h30269_dividend_yield"] = None
         records.append(rec)
     return records
 
 
-def upsert_history(history, records, limit=12):
+def upsert_history(history, records, limit=53):
     by_date = {}
     for rec in history:
         if rec.get("date"):
-            by_date[rec["date"]] = rec
+            by_date[rec["date"]] = dict(rec)
     for rec in records:
         if rec.get("date"):
-            by_date[rec["date"]] = rec
+            by_date.setdefault(rec["date"], {}).update(rec)
     return [by_date[date] for date in sorted(by_date)][-limit:]
 
 
@@ -168,7 +168,7 @@ def main():
     nav_status = {}
     for code, key in FUNDS:
         try:
-            navs_by_code[code] = fetch_fund_nav(code)
+            navs_by_code[code] = fetch_fund_nav(code, min_records=320, max_pages=16)
             nav_status[code] = {"status": "ok", "records": len(navs_by_code[code])}
         except Exception as exc:
             navs_by_code[code] = []
@@ -184,10 +184,10 @@ def main():
     etf_nav_history = {}
     for code, key, name in ETF_FUNDS:
         try:
-            nav_pairs = fetch_fund_nav(code, min_records=180, max_pages=9)
+            nav_pairs = fetch_fund_nav(code, min_records=260, max_pages=13)
             navs_by_code[code] = nav_pairs
             nav_status[code] = {"status": "ok", "records": len(nav_pairs)}
-            series = build_nav_history_6m(nav_pairs)
+            series = build_nav_history_12m(nav_pairs)
             if len(series) < 2:
                 raise ValueError("ETF NAV history has fewer than two valid records")
         except Exception as exc:
@@ -233,9 +233,9 @@ def main():
     }
 
     history = previous.get("history", [])
-    backfill = backfill_history(navs_by_code, weeks=2)
+    backfill = backfill_history(navs_by_code, weeks=52)
     current = {
-        "date": generated_at[:10],
+        "date": datetime.now(SHANGHAI).date().isoformat(),
         "h30269_pe_pct": snapshot["h30269"]["pe_pct"],
         "h30269_pb_pct": snapshot["h30269"]["pb_pct"],
         "h30269_dividend_yield": snapshot["h30269"]["dividend_yield"],

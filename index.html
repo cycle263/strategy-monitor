@@ -154,15 +154,19 @@
   .nav-stat .value { margin-top: 5px; color: var(--muted); font-size: 11px; }
   .nav-stat .value strong { color: var(--text); font-variant-numeric: tabular-nums; }
   .chart-wrap { overflow-x: auto; }
+  #nav-chart { scrollbar-width: thin; scrollbar-color: #cbd5e1 #f8fafc; }
+  #nav-chart::-webkit-scrollbar { height: 8px; }
+  #nav-chart::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+  #nav-chart::-webkit-scrollbar-track { background: #f8fafc; }
   .chart-wrap svg { display: block; width: 100%; min-width: 620px; height: auto; font-family: inherit; }
   .nav-chart-container { position: relative; }
-  .nav-tooltip { position: absolute; z-index: 5; min-width: 210px; padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, .95); color: #f8fafc; box-shadow: 0 8px 24px rgba(15, 23, 42, .22); font-size: 12px; pointer-events: none; }
-  .nav-tooltip[hidden] { display: none; }
-  .nav-tooltip .date { margin-bottom: 6px; font-weight: 700; }
-  .nav-tooltip .row { display: flex; justify-content: space-between; align-items: center; gap: 18px; line-height: 1.8; }
-  .nav-tooltip .name { display: inline-flex; align-items: center; gap: 6px; }
-  .nav-tooltip i { width: 8px; height: 8px; border-radius: 50%; }
-  .nav-tooltip strong { font-variant-numeric: tabular-nums; }
+  .nav-tooltip, .trend-tooltip { position: absolute; z-index: 5; min-width: 210px; padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, .95); color: #f8fafc; box-shadow: 0 8px 24px rgba(15, 23, 42, .22); font-size: 12px; pointer-events: none; }
+  .nav-tooltip[hidden], .trend-tooltip[hidden] { display: none; }
+  .nav-tooltip .date, .trend-tooltip .date { margin-bottom: 6px; font-weight: 700; }
+  .nav-tooltip .row, .trend-tooltip .row { display: flex; justify-content: space-between; align-items: center; gap: 18px; line-height: 1.8; }
+  .nav-tooltip .name, .trend-tooltip .name { display: inline-flex; align-items: center; gap: 6px; }
+  .nav-tooltip i, .trend-tooltip i { width: 8px; height: 8px; border-radius: 50%; }
+  .nav-tooltip strong, .trend-tooltip strong { font-variant-numeric: tabular-nums; }
   .empty-chart { padding: 36px 10px; text-align: center; color: var(--muted); font-size: 13px; background: #f8fafc; border-radius: 10px; }
   .insights { margin-bottom: 18px; }
   .insight-list { margin: 0; padding-left: 20px; font-size: 13px; }
@@ -225,15 +229,19 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>60日动量趋势对比</h3><p>观察三端资产的动量方向、斜率与相对强弱</p></div>
+      <div><h3>60日动量趋势对比（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看三端动量</p></div>
     </div>
     <div class="legend" id="momentum-legend"></div>
-    <div class="chart-wrap" id="momentum-chart"></div>
+    <div class="nav-chart-container" id="momentum-chart-container">
+      <div class="chart-wrap" id="momentum-chart"></div>
+      <div class="trend-tooltip" id="momentum-tooltip" hidden></div>
+    </div>
+    <div class="note" id="momentum-note"></div>
   </section>
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>近6月ETF净值走势</h3><p>期初=100归一化对比；悬停查看每日净值，背景颜色表示相对高低</p></div>
+      <div><h3>ETF净值走势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看每日净值</p></div>
     </div>
     <div class="nav-stats" id="nav-stats"></div>
     <div class="legend" id="nav-legend"></div>
@@ -246,10 +254,14 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>中证红利低波估值分位趋势</h3><p>PE / PB 历史分位，越接近 100% 表示越接近历史高位</p></div>
+      <div><h3>中证红利低波估值分位趋势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看 PE / PB 分位</p></div>
     </div>
     <div class="legend" id="valuation-legend"></div>
-    <div class="chart-wrap" id="valuation-chart"></div>
+    <div class="nav-chart-container" id="valuation-chart-container">
+      <div class="chart-wrap" id="valuation-chart"></div>
+      <div class="trend-tooltip" id="valuation-tooltip" hidden></div>
+    </div>
+    <div class="note" id="valuation-note"></div>
   </section>
 
   <div class="footer">数据仅用于策略有效性监测，不构成投资建议或买卖信号。</div>
@@ -732,7 +744,13 @@ function renderCharts(s, history) {
     { name: '中证红利低波联接', key: 'h30269_etf_m60', color: COLORS.h30269 },
   ].map(item => ({ ...item, values: history.map(h => ({ date: h.date, value: h[item.key] })) }));
   document.getElementById('momentum-legend').innerHTML = momentumSeries.map(item => `<span><i style="background:${item.color}"></i>${item.name}</span>`).join('');
-  document.getElementById('momentum-chart').innerHTML = lineChart(momentumSeries, { yFormat: v => (v * 100).toFixed(1) + '%', forceZero: true });
+  renderTrendChart('momentum', momentumSeries, {
+    yFormat: v => (v * 100).toFixed(1) + '%',
+    forceZero: true,
+    valueFormat: v => (v * 100).toFixed(2) + '%',
+    emptyMessage: '历史记录不足，至少需要两周有效数据才能绘制趋势。',
+    note: valid => `动量按每周五净值回填，当前覆盖 ${valid[0]} 至 ${valid[valid.length - 1]}；横轴为快照周，60日动量使用当周最后一个有效净值计算。`,
+  });
 
   renderNavChart(s);
 
@@ -741,7 +759,117 @@ function renderCharts(s, history) {
     { name: 'PB分位', key: 'h30269_pb_pct', color: '#f43f5e' },
   ].map(item => ({ ...item, values: history.map(h => ({ date: h.date, value: h[item.key] })) }));
   document.getElementById('valuation-legend').innerHTML = valuationSeries.map(item => `<span><i style="background:${item.color}"></i>${item.name}</span>`).join('');
-  document.getElementById('valuation-chart').innerHTML = lineChart(valuationSeries, { yMin: 0, yMax: 1, yFormat: v => (v * 100).toFixed(0) + '%' });
+  renderTrendChart('valuation', valuationSeries, {
+    yMin: 0,
+    yMax: 1,
+    yFormat: v => (v * 100).toFixed(0) + '%',
+    valueFormat: v => (v * 100).toFixed(2) + '%',
+    emptyMessage: '估值历史记录不足，至少需要两个快照日期才能绘制趋势。',
+    note: valid => `估值分位来自每周蛋卷快照，当前覆盖 ${valid[0]} 至 ${valid[valid.length - 1]}，共 ${valid.length} 个有效快照；历史不足半年的部分会随每周自动更新逐步补齐，空缺日期不作插值。`,
+  });
+}
+
+function renderTrendChart(id, series, options) {
+  const chart = document.getElementById(`${id}-chart`);
+  const tooltip = document.getElementById(`${id}-tooltip`);
+  const note = document.getElementById(`${id}-note`);
+  tooltip.hidden = true;
+  const chartWidth = Math.max(860, (chart.clientWidth || 860) * 2);
+  chart.innerHTML = lineChart(series, {
+    width: chartWidth,
+    scrollable: true,
+    yFormat: options.yFormat,
+    forceZero: options.forceZero,
+    yMin: options.yMin,
+    yMax: options.yMax,
+    emptyMessage: options.emptyMessage,
+  });
+  requestAnimationFrame(() => { chart.scrollLeft = chart.scrollWidth; });
+  const svg = chart.querySelector('svg');
+  if (svg) bindTrendChartHover(svg, series, tooltip, document.getElementById(`${id}-chart-container`), options.valueFormat);
+  const valid = [...new Set(series.flatMap(item => item.values.filter(v => Number.isFinite(v.value)).map(v => v.date)))].sort();
+  note.textContent = valid.length ? options.note(valid) : options.emptyMessage;
+}
+
+function bindTrendChartHover(svg, series, tooltip, container, valueFormat) {
+  const dates = [...new Set(series.flatMap(item => item.values.map(v => v.date)))].sort();
+  if (dates.length < 2) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const hoverGroup = document.createElementNS(ns, 'g');
+  hoverGroup.setAttribute('pointer-events', 'none');
+  hoverGroup.style.display = 'none';
+  const guide = document.createElementNS(ns, 'line');
+  guide.setAttribute('stroke', '#475569');
+  guide.setAttribute('stroke-width', '1');
+  guide.setAttribute('stroke-dasharray', '3 4');
+  hoverGroup.appendChild(guide);
+  const dots = series.map(item => {
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('r', '5');
+    dot.setAttribute('fill', item.color);
+    dot.setAttribute('stroke', '#ffffff');
+    dot.setAttribute('stroke-width', '2');
+    hoverGroup.appendChild(dot);
+    return dot;
+  });
+  svg.appendChild(hoverGroup);
+
+  const maps = series.map(item => new Map(item.values.map(v => [v.date, v.value])));
+  const plotLeft = Number(svg.dataset.plotLeft);
+  const plotTop = Number(svg.dataset.plotTop);
+  const plotWidth = Number(svg.dataset.plotWidth);
+  const plotHeight = Number(svg.dataset.plotHeight);
+  const yMin = Number(svg.dataset.yMin);
+  const yMax = Number(svg.dataset.yMax);
+  const x = i => plotLeft + i / (dates.length - 1) * plotWidth;
+  const y = v => plotTop + (yMax - v) / (yMax - yMin) * plotHeight;
+  const hide = () => {
+    tooltip.hidden = true;
+    hoverGroup.style.display = 'none';
+  };
+
+  svg.addEventListener('pointermove', event => {
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    const point = svg.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    const local = point.matrixTransform(ctm.inverse());
+    if (local.x < plotLeft || local.x > plotLeft + plotWidth) {
+      hide();
+      return;
+    }
+    const index = Math.max(0, Math.min(dates.length - 1, Math.round((local.x - plotLeft) / plotWidth * (dates.length - 1))));
+    const date = dates[index];
+    const guideX = x(index);
+    guide.setAttribute('x1', guideX);
+    guide.setAttribute('x2', guideX);
+    guide.setAttribute('y1', plotTop);
+    guide.setAttribute('y2', plotTop + plotHeight);
+    hoverGroup.style.display = '';
+
+    const rows = series.map((item, seriesIndex) => {
+      const value = maps[seriesIndex].get(date);
+      const dot = dots[seriesIndex];
+      if (Number.isFinite(value)) {
+        dot.style.display = '';
+        dot.setAttribute('cx', guideX);
+        dot.setAttribute('cy', y(value));
+      } else {
+        dot.style.display = 'none';
+      }
+      return `<div class="row"><span class="name"><i style="background:${item.color}"></i>${esc(item.name)}</span><strong>${Number.isFinite(value) ? valueFormat(value) : '—'}</strong></div>`;
+    }).join('');
+    tooltip.innerHTML = `<div class="date">${esc(date)}</div>${rows}`;
+    tooltip.hidden = false;
+
+    const containerRect = container.getBoundingClientRect();
+    const left = Math.max(8, Math.min(event.clientX - containerRect.left + 14, containerRect.width - tooltip.offsetWidth - 8));
+    const top = Math.max(8, Math.min(event.clientY - containerRect.top - tooltip.offsetHeight / 2, containerRect.height - tooltip.offsetHeight - 8));
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+  });
+  svg.addEventListener('pointerleave', hide);
 }
 
 function navHistoryStats(values) {
@@ -760,6 +888,14 @@ function navHistoryStats(values) {
     returnPct: last / first - 1,
     maxDrawdown,
   };
+}
+
+function recentNavValues(values, days = 183) {
+  if (!values.length) return [];
+  const end = new Date(`${values[values.length - 1].date}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() - days);
+  const cutoff = end.toISOString().slice(0, 10);
+  return values.filter(v => v.date >= cutoff);
 }
 
 function renderNavChart(s) {
@@ -787,7 +923,7 @@ function renderNavChart(s) {
       { color: '#dcfce7', label: '低位区' },
     ].map(item => `<span class="zone"><i style="background:${item.color}"></i>${item.label}</span>`).join('');
   document.getElementById('nav-stats').innerHTML = navSeries.map(item => {
-    const stats = navHistoryStats(item.values);
+    const stats = navHistoryStats(recentNavValues(item.values));
     if (!stats) {
       return `<div class="nav-stat"><div class="name"><i style="background:${item.color}"></i>${esc(item.name)}</div><div class="value">暂无足够净值数据</div></div>`;
     }
@@ -815,8 +951,12 @@ function renderNavChart(s) {
   const lowLine = navMin + navRange / 3;
   const midLine = navMin + navRange / 2;
   const highLine = navMin + navRange * 2 / 3;
-  navNote.textContent = `分区口径：各ETF净值先按自身期初归一化为100，再以合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近6个月相对位置，不代表估值高低或买卖信号。`;
-  document.getElementById('nav-chart').innerHTML = lineChart(normalizedSeries, {
+  navNote.textContent = `分区口径：各ETF净值先按自身期初归一化为100，再以近12月合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近12个月相对位置，不代表估值高低或买卖信号。`;
+  const navChart = document.getElementById('nav-chart');
+  const chartWidth = Math.max(860, (navChart.clientWidth || 860) * 2);
+  navChart.innerHTML = lineChart(normalizedSeries, {
+    width: chartWidth,
+    scrollable: true,
     yMin: navMin,
     yMax: navMax,
     yFormat: v => v.toFixed(1),
@@ -830,6 +970,9 @@ function renderNavChart(s) {
       { value: midLine, color: '#d97706', label: '中位线' },
       { value: highLine, color: '#dc2626', label: '高位线' },
     ],
+  });
+  requestAnimationFrame(() => {
+    navChart.scrollLeft = navChart.scrollWidth;
   });
   const navSvg = document.querySelector('#nav-chart svg');
   if (navSvg) bindNavChartHover(navSvg, navSeries, normalizedSeries);
@@ -926,9 +1069,9 @@ function lineChart(series, options = {}) {
   const allValues = series.flatMap(item => item.values.map(v => v.value)).filter(v => v != null && Number.isFinite(v));
   const hasTrend = series.some(item => item.values.filter(v => v.value != null && Number.isFinite(v.value)).length >= 2);
   if (dates.length < 2 || allValues.length < 2 || !hasTrend) {
-    return '<div class="empty-chart">历史记录不足，至少需要两周有效数据才能绘制趋势。</div>';
+    return `<div class="empty-chart">${esc(options.emptyMessage || '历史记录不足，至少需要两周有效数据才能绘制趋势。')}</div>`;
   }
-  const width = 860, height = 280;
+  const width = options.width || 860, height = options.height || 280;
   const pad = { l: 56, r: 24, t: 22, b: 42 };
   const innerW = width - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
@@ -945,7 +1088,8 @@ function lineChart(series, options = {}) {
   const y = v => pad.t + (max - v) / (max - min) * innerH;
   const yFormat = options.yFormat || (v => v.toFixed(2));
 
-  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="趋势图" data-plot-left="${pad.l}" data-plot-top="${pad.t}" data-plot-width="${innerW}" data-plot-height="${innerH}" data-y-min="${min}" data-y-max="${max}">`;
+  const svgStyle = options.scrollable ? ` style="width:${width}px; min-width:${width}px"` : '';
+  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="趋势图" data-plot-left="${pad.l}" data-plot-top="${pad.t}" data-plot-width="${innerW}" data-plot-height="${innerH}" data-y-min="${min}" data-y-max="${max}"${svgStyle}>`;
   const plotRight = width - pad.r;
   for (const band of options.bands || []) {
     const bandTop = Math.max(pad.t, Math.min(y(band.from), y(band.to)));
