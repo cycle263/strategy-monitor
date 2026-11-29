@@ -156,11 +156,14 @@ function render(s) {
         </div>
       </div>`;
     }).join('');
-  // 中证 PB 分位趋势线（在卡片里已经预留了位置的话，这里注入）
-  const pbSeries = (s.history || []).map(h => h.h30269_pb_pct).filter(v => v != null);
-  if (pbSeries.length >= 2) {
-    const trendEl = document.getElementById('h30269-trend');
-    if (trendEl) trendEl.innerHTML = miniTrend(pbSeries, '#eab308');
+  
+  // 中证联接基金 60 日动量趋势（history 里有真实值）
+  const m60Series = (s.history || []).map(h => h.h30269_etf_m60).filter(v => v != null);
+  const trendEl = document.getElementById('h30269-trend');
+  if (trendEl) {
+    trendEl.innerHTML = m60Series.length >= 2
+      ? miniTrend(m60Series, '#3b82f6')
+      : '<span class="muted">历史动量记录不足（当前 ' + m60Series.length + ' 条）</span>';
   }
 }
 
