@@ -6,7 +6,7 @@
 
 `https://你的用户名.github.io/仓库名/`
 
-> 将上方地址替换为你的实际 GitHub Pages 地址，例如 `https://cycle563.github.io/strategy-monitor/`。
+> 将上方地址替换为你的实际 GitHub Pages 地址，例如 `https://cycle263.github.io/strategy-monitor/`。
 
 ## 功能
 
