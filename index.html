@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>策略监测面板</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 960px; margin: 40px auto; padding: 0 20px; background:#f7f7f8; color:#1a1a1a; }
+  .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; }
+  .card { background:#fff; border-radius:12px; padding:20px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .metric { margin:10px 0; }
+  .bar-bg { height:8px; background:#eee; border-radius:4px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:4px; }
+  .health { margin-top:24px; background:#fff; border-radius:12px; padding:20px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; }
+  .dot-ok { background:#22c55e; } .dot-warn { background:#eab308; } .dot-na { background:#94a3b8; }
+  .muted { color:#777; font-size:13px; }
+</style>
+</head>
+<body>
+<h2>策略监测面板 <span class="muted" id="asof"></span></h2>
+<div class="grid" id="cards"></div>
+<div class="health" id="health"></div>
+
+<script>
+fetch('snapshot.json').then(r => r.json()).then(render).catch(() => {
+  document.getElementById('asof').textContent = '⚠ 快照加载失败，请检查 snapshot.json 是否存在';
+});
+
+function render(s) {
+  document.getElementById('asof').textContent = '快照：' + (s.generated_at || '未知');
+
+  const cards = [];
+
+  // 易方达
+  const ef = s.efund || {};
+  cards.push(card('易方达增强回报A', `
+    <div class="metric">净值 ${fmt(ef.latest_nav)} <span class="muted">(${ef.nav_date || '—'})</span></div>
+    <div class="metric">20日动量 ${momentum(ef.momentum_20d)}</div>
+    <div class="metric">60日动量 ${momentum(ef.momentum_60d)}</div>
+    <div class="muted">动量反映债底/转债仓位短期节奏，非买卖信号</div>
+  `));
+
+  // 中证红利低波
+  const h = s.h30269 || {};
+  cards.push(card('中证红利低波 H30269', `
+    ${tempBar('PE分位', h.pe_pct)}
+    ${tempBar('PB分位', h.pb_pct)}
+    <div class="metric">股息率 ${fmtPct(h.dividend_yield)}</div>
+  `));
+
+  // 标普红利低波50
+  const sp = s.spcl || {};
+  let spBody;
+  if (sp.covered) {
+    spBody = `${tempBar('PE分位', sp.pe_pct)}${tempBar('PB分位', sp.pb_pct)}<div class="metric">股息率 ${fmtPct(sp.dividend_yield)}</div>`;
+  } else {
+    spBody = `<div class="metric muted">估值分位数据源未覆盖</div>
+              <div class="metric">股息率 ${fmtPct(sp.dividend_yield)}</div>
+              <div class="muted">参考 ETF 515450 手动查看行情</div>`;
+  }
+  cards.push(card('标普红利低波50', spBody));
+
+  document.getElementById('cards').innerHTML = cards.join('');
+
+  // 策略健康度
+  const healthItems = [];
+  healthItems.push(healthRow(
+    '中证红利低波 PB分位处于中低区间',
+    h.pb_pct != null ? (h.pb_pct < 0.5 ? 'ok' : h.pb_pct < 0.75 ? 'warn' : 'warn') : 'na',
+    h.pb_pct != null ? `当前 ${(h.pb_pct*100).toFixed(0)}%` : '数据不足'
+  ));
+  healthItems.push(healthRow(
+    '标普红利低波股息率具有防御吸引力',
+    sp.dividend_yield != null ? (Number(sp.dividend_yield) > 3 ? 'ok' : 'warn') : 'na',
+    sp.dividend_yield != null ? `当前 ${Number(sp.dividend_yield).toFixed(1)}%` : '数据不足'
+  ));
+  healthItems.push(healthRow(
+    '易方达60日动量未出现极端拉升',
+    ef.momentum_60d != null ? (Math.abs(ef.momentum_60d) < 0.05 ? 'ok' : 'warn') : 'na',
+    ef.momentum_60d != null ? `60日 ${(ef.momentum_60d*100).toFixed(1)}%` : '数据不足'
+  ));
+  const pbPair = (h.pb_pct != null && sp.pb_pct != null) ? Math.abs(h.pb_pct - sp.pb_pct) : null;
+  healthItems.push(healthRow(
+    '两只红利资产估值分位差未极端分化',
+    pbPair != null ? (pbPair < 0.35 ? 'ok' : 'warn') : 'na',
+    pbPair != null ? `PB分位差 ${(pbPair*100).toFixed(0)}pp` : '标普PB分位数据缺失'
+  ));
+
+  document.getElementById('health').innerHTML =
+    '<h3>策略健康度（仅监测，非信号）</h3>' + healthItems.join('');
+}
+
+function card(title, body) {
+  return `<div class="card"><h3>${title}</h3>${body}</div>`;
+}
+function tempBar(label, pct) {
+  if (pct == null) return `<div class="metric muted">${label} 数据不足</div>`;
+  const p = Math.min(Math.max(pct, 0), 1);
+  const color = p < 0.3 ? '#22c55e' : p < 0.7 ? '#eab308' : '#ef4444';
+  return `<div class="metric">${label} ${(p*100).toFixed(0)}%
+    <div class="bar-bg"><div class="bar-fill" style="width:${p*100}%;background:${color}"></div></div>
+  </div>`;
+}
+function momentum(v) {
+  if (v == null) return '<span class="muted">数据不足</span>';
+  const color = v > 0 ? '#22c55e' : '#ef4444';
+  return `<span style="color:${color};font-weight:600">${(v*100).toFixed(2)}%</span>`;
+}
+function healthRow(label, status, detail) {
+  const cls = status === 'ok' ? 'dot-ok' : status === 'warn' ? 'dot-warn' : 'dot-na';
+  const txt = status === 'ok' ? '正常' : status === 'warn' ? '留意' : '数据不足';
+  return `<div style="margin:10px 0"><span class="dot ${cls}"></span>${label} — <strong>${txt}</strong> <span class="muted">(${detail})</span></div>`;
+}
+function fmt(v) { return v != null ? Number(v).toFixed(4) : '—'; }
+function fmtPct(v) { return v != null ? Number(v).toFixed(2) + '%' : '—'; }
+</script>
+</body>
+</html>
