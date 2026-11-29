@@ -41,8 +41,8 @@ function render(s) {
   `));
 
   // 中证红利低波
-  const h = s.h30269 || {};
-  cards.push(card('中证红利低波 H30269', `
+  const h = s.CSIH30269 || {};
+  cards.push(card('中证红利低波 CSIH30269', `
     ${tempBar('PE分位', h.pe_pct)}
     ${tempBar('PB分位', h.pb_pct)}
     <div class="metric">股息率 ${fmtPct(h.dividend_yield)}</div>
