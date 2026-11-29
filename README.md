@@ -1,11 +1,12 @@
 # 策略监测面板
 
-一个基于 Gitee Go 每周自动更新的静态监测页面，用于观察「易方达增强回报A + 南方标普红利低波50ETF + 华泰柏瑞红利低波ETF」三资产配比策略的估值与动量状态。**仅作策略有效性监测，不产生买卖信号。**
+一个基于 GitHub Actions 每周自动更新的静态监测页面，用于观察「易方达增强回报A + 南方标普红利低波50ETF + 华泰柏瑞红利低波ETF」三资产配比策略的估值与动量状态。**仅作策略有效性监测，不产生买卖信号。**
 
 ## 访问地址
 
-- 帽子云（自动更新）：`https://你的应用名-xxxx.maozi.io`
-- Gitee Pages（备用）：`https://cycle563.gitee.io/strategy-monitor`
+`https://你的用户名.github.io/仓库名/`
+
+> 将上方地址替换为你的实际 GitHub Pages 地址，例如 `https://cycle563.github.io/strategy-monitor/`。
 
 ## 功能
 
