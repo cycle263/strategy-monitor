@@ -1,0 +1,56 @@
+version: '1.0'
+name: weekly-snapshot
+displayName: 每周策略快照更新
+
+variables:
+  GIT_USER_NAME: gitee-go-bot
+  GIT_USER_EMAIL: bot@gitee.com
+  DEFAULT_BRANCH: master
+
+triggers:
+  trigger: auto
+  schedule:
+    - cron: '0 0 18 ? * 6'
+
+stages:
+  - name: stage-generate-snapshot
+    displayName: 生成并提交快照
+    timeoutMinutes: 60
+    steps:
+      - step: build@python
+        name: build_python
+        displayName: 运行 Python 脚本
+        pythonVersion: '3.12'
+        commands:
+          - echo "=== 开始定时任务 ==="
+
+          - pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+          - pip config set global.trusted-host pypi.tuna.tsinghua.edu.cn
+
+          - pip install requests akshare pandas --no-cache-dir --timeout 120
+
+          - |
+            python3 scripts/fetch_snapshot.py
+            if [ $? -ne 0 ]; then
+              echo "数据抓取失败，退出"
+              exit 1
+            fi
+
+          - git config user.name "${GIT_USER_NAME}"
+          - git config user.email "${GIT_USER_EMAIL}"
+
+          - |
+            if [ ! -f snapshot.json ] || ! python3 -c "import json; json.load(open('snapshot.json'))" 2>/dev/null; then
+              echo "snapshot.json 无效或不存在，跳过提交"
+              exit 0
+            fi
+            git add snapshot.json
+            if ! git diff --cached --quiet; then
+              git commit -m "auto-weekly-snapshot"
+              git push origin "${DEFAULT_BRANCH}"
+              echo "提交成功"
+            else
+              echo "无变更"
+            fi
+
+          - echo "=== 任务完成 ==="
