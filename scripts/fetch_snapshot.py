@@ -1,89 +1,91 @@
-import json, datetime, requests, akshare as ak
-from datetime import datetime, timezone
+import json
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+SNAPSHOT_PATH = "snapshot.json"
+DANJUAN_URL = "https://danjuanfunds.com/djapi/index_eva/dj"
+EASTMONEY_NAV_URL = "https://api.fund.eastmoney.com/f10/lsjz"
+SHANGHAI = timezone(timedelta(hours=8))
+
+FUNDS = [
+    ("110017", "efund"),
+    ("008163", "spcl_etf"),
+    ("007466", "h30269_etf"),
+]
+HISTORY_LABELS = [
+    ("110017", "efund_m60"),
+    ("008163", "spcl_m60"),
+    ("007466", "h30269_etf_m60"),
+]
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0",
+    "Referer": "https://fund.eastmoney.com/",
+}
+
 
 def fetch_danjuan_valuations():
-    """从蛋卷公开接口抓取所有指数估值，返回 {code: {...}}"""
-    url = "https://danjuanfunds.com/djapi/index_eva/dj"
-    headers = {
-        "User-Agent": "Mozilla/5.0",
-        "Referer": "https://danjuanfunds.com/",
-    }
-    resp = requests.get(url, headers=headers, timeout=15)
+    resp = requests.get(
+        DANJUAN_URL,
+        headers={"User-Agent": HEADERS["User-Agent"], "Referer": "https://danjuanfunds.com/"},
+        timeout=20,
+    )
+    resp.raise_for_status()
     items = resp.json().get("data", {}).get("items", [])
     result = {}
-    for it in items:
-        code = it.get("index_code", "")
+    for item in items:
+        code = item.get("index_code", "")
+        ts = item.get("ts")
+        valuation_date = None
+        if ts:
+            valuation_date = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(SHANGHAI).date().isoformat()
         result[code] = {
-            "pe": it.get("pe"),
-            "pe_pct": it.get("pe_percentile"),   # 0–1
-            "pb_pct": it.get("pb_percentile"),
-            "dividend_yield": it.get("yeild"),
-            "date": it.get("date"),
+            "pe": item.get("pe"),
+            "pe_pct": item.get("pe_percentile"),
+            "pb": item.get("pb"),
+            "pb_pct": item.get("pb_percentile"),
+            "dividend_yield": item.get("yeild"),
+            "date": valuation_date,
         }
     return result
-    
-def fetch_fund_nav(fund_code):
-    df = None
-    for args in [(fund_code, "单位净值走势"), (fund_code, "单位净值走势")]:
-        try:
-            df = ak.fund_open_fund_info_em(*args) if len(args) == 2 else ak.fund_open_fund_info_em(symbol=args[0], indicator=args[1])
-            if df is not None and not df.empty:
-                break
-        except Exception:
-            continue
-    if df is None or df.empty:
-        return []
-    df = df.tail(80)
-    return [(str(r["净值日期"]), float(r["单位净值"])) for _, r in df.iterrows()]
 
-def nav_on_or_before(nav_pairs, target_date):
-    """在净值序列中找到 target_date 当天或之前最近的一条"""
-    candidates = [(d, v) for d, v in nav_pairs if d <= target_date]
-    return candidates[-1] if candidates else (None, None)
 
-def backfill_history(fund_codes, weeks=2):
-    """拉取三只基金净值，按周五对齐，补出最近 N 周的历史动量记录"""
-    from datetime import datetime, timedelta
-    
-    all_navs = {code: fetch_fund_nav(code) for code in fund_codes}
-    records = []
-    today = datetime.utcnow().date()
-    
-    for i in range(weeks, 0, -1):
-        target = today - timedelta(weeks=i)
-        # 对齐到最近的周五
-        target -= timedelta(days=(target.weekday() - 4) % 7)
-        date_str = target.strftime("%Y-%m-%d")
-        
-        rec = {"date": date_str}
-        for code, label in [("110017", "efund_m60"), ("008163", "spcl_m60"), ("007466", "h30269_etf_m60")]:
-            pairs = all_navs.get(code, [])
-            _, nav_at = nav_on_or_before(pairs, date_str)
-            # 找 target 之前第 60 个交易日的净值
-            idx = next((j for j, (d, _) in enumerate(pairs) if d >= date_str), None)
-            if idx is not None and idx >= 60:
-                rec[label] = pairs[idx][1] / pairs[idx - 60][1] - 1
-            else:
-                rec[label] = None
-        
-        # 估值分位历史：蛋卷接口不提供时间序列，留 None
-        rec["h30269_pe_pct"] = None
-        rec["h30269_pb_pct"] = None
-        rec["h30269_dividend_yield"] = None
-        records.append(rec)
-    
-    return records
+def fetch_fund_nav(fund_code, min_records=100, max_pages=6):
+    nav_pairs = []
+    for page in range(1, max_pages + 1):
+        resp = requests.get(
+            EASTMONEY_NAV_URL,
+            params={"fundCode": fund_code, "pageIndex": page, "pageSize": 20},
+            headers=HEADERS,
+            timeout=20,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        if str(payload.get("ErrCode")) != "0":
+            raise RuntimeError(f"Eastmoney NAV error for {fund_code}: {payload.get('ErrMsg')}")
+        rows = payload.get("Data", {}).get("LSJZList", [])
+        if not rows:
+            break
+        for row in rows:
+            date = row.get("FSRQ")
+            nav = row.get("DWJZ")
+            if date and nav not in (None, ""):
+                nav_pairs.append((str(date), float(nav)))
+        if len(nav_pairs) >= min_records:
+            break
+    nav_pairs.sort(key=lambda pair: pair[0])
+    return nav_pairs
+
 
 def compute_momentum(prices, lookback=60):
-    """简单动量：最新价 / N日前价格 - 1"""
     if len(prices) < lookback + 1:
         return None
     return prices[-1] / prices[-lookback - 1] - 1
 
-def fund_block(fund_code):
-    """取单只基金净值并计算 20/60 日动量"""
-    nav_pairs = fetch_fund_nav(fund_code)
-    navs = [p[1] for p in nav_pairs]
+
+def build_fund_block(nav_pairs):
+    navs = [value for _, value in nav_pairs]
     return {
         "latest_nav": navs[-1] if navs else None,
         "nav_date": nav_pairs[-1][0] if nav_pairs else None,
@@ -91,69 +93,129 @@ def fund_block(fund_code):
         "momentum_60d": compute_momentum(navs, 60),
     }
 
+
+def backfill_history(navs_by_code, weeks=2):
+    records = []
+    today = datetime.now(timezone.utc).date()
+    for i in range(weeks, 0, -1):
+        target = today - timedelta(weeks=i)
+        target -= timedelta(days=(target.weekday() - 4) % 7)
+        date_str = target.strftime("%Y-%m-%d")
+        rec = {"date": date_str}
+        for code, label in HISTORY_LABELS:
+            pairs = navs_by_code.get(code, [])
+            idx = next((j for j, (d, _) in enumerate(pairs) if d >= date_str), None)
+            rec[label] = pairs[idx][1] / pairs[idx - 60][1] - 1 if idx is not None and idx >= 60 else None
+        rec["h30269_pe_pct"] = None
+        rec["h30269_pb_pct"] = None
+        rec["h30269_dividend_yield"] = None
+        records.append(rec)
+    return records
+
+
+def upsert_history(history, records, limit=12):
+    by_date = {}
+    for rec in history:
+        if rec.get("date"):
+            by_date[rec["date"]] = rec
+    for rec in records:
+        if rec.get("date"):
+            by_date[rec["date"]] = rec
+    return [by_date[date] for date in sorted(by_date)][-limit:]
+
+
+def load_previous_snapshot():
+    try:
+        with open(SNAPSHOT_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
 def main():
-    valuations = fetch_danjuan_valuations()
+    previous = load_previous_snapshot()
+    warnings = []
 
-    # 中证红利低波：蛋卷代码 CSIH30269
-    csi = valuations.get("CSIH30269", {})
+    try:
+        valuations = fetch_danjuan_valuations()
+        csi = valuations.get("CSIH30269")
+        if not csi:
+            raise ValueError("Danjuan response does not contain CSIH30269")
+        valuation_status = "ok"
+    except Exception as exc:
+        csi = previous.get("h30269", {})
+        valuation_status = "cache"
+        warnings.append(f"蛋卷估值获取失败，使用旧快照：{exc}")
 
-    # 标普红利低波50：蛋卷不覆盖，用 008163 净值动量做趋势代理
-    spcl_fund = fund_block("008163")
+    navs_by_code = {}
+    fund_blocks = {}
+    nav_status = {}
+    for code, key in FUNDS:
+        try:
+            navs_by_code[code] = fetch_fund_nav(code)
+            nav_status[code] = {"status": "ok", "records": len(navs_by_code[code])}
+        except Exception as exc:
+            navs_by_code[code] = []
+            nav_status[code] = {"status": "error", "records": 0}
+            warnings.append(f"{code} 净值获取失败：{exc}")
+        block = build_fund_block(navs_by_code[code])
+        if block["latest_nav"] is None and previous.get(key):
+            block = previous[key]
+            nav_status[code]["status"] = "cache"
+            warnings.append(f"{code} 净值使用旧快照")
+        fund_blocks[key] = block
 
-    # 易方达增强回报A + 中证红利低波联接基金净值
-    efund = fund_block("110017")
-    h30269_etf = fund_block("007466")
-
+    generated_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     snapshot = {
-        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-        # 键名与 index.html 保持一致：h30269
+        "generated_at": generated_at,
         "h30269": {
             "pe_pct": csi.get("pe_pct"),
             "pb_pct": csi.get("pb_pct"),
             "dividend_yield": csi.get("dividend_yield"),
+            "valuation_date": csi.get("date"),
         },
         "spcl": {
-            "covered": False,   # 免费估值源不覆盖标普指数
+            "covered": False,
             "pe_pct": None,
             "pb_pct": None,
             "dividend_yield": None,
-            "proxy_momentum_60d": spcl_fund.get("momentum_60d"),
+            "proxy_momentum_60d": fund_blocks["spcl_etf"].get("momentum_60d"),
         },
-        "efund": efund,
-        # 两只联接基金净值数据，方便页面后续扩展
-        "spcl_etf": spcl_fund,
-        "h30269_etf": h30269_etf,
+        "efund": fund_blocks["efund"],
+        "spcl_etf": fund_blocks["spcl_etf"],
+        "h30269_etf": fund_blocks["h30269_etf"],
+        "data_sources": {
+            "valuation": {
+                "provider": "danjuan",
+                "status": valuation_status,
+                "date": csi.get("date"),
+            },
+            "nav": {
+                "provider": "eastmoney",
+                "funds": nav_status,
+            },
+        },
+        "warnings": warnings,
     }
 
-    # 读取旧快照的 history，追加本周，保留最近12周
-    history = []
-    try:
-        with open("snapshot.json", "r", encoding="utf-8") as f:
-            old = json.load(f)
-            history = old.get("history", [])
-    except Exception:
-        pass
-
-    # 回填上上周、上周（如果历史里还没有这两周）
-    existing_dates = {h["date"] for h in history}
-    backfill = backfill_history(["110017", "008163", "007466"], weeks=2)
-    for rec in backfill:
-        if rec["date"] not in existing_dates:
-            history.insert(0, rec)
-            
-    history.append({
-        "date": snapshot["generated_at"][:10],
+    history = previous.get("history", [])
+    backfill = backfill_history(navs_by_code, weeks=2)
+    current = {
+        "date": generated_at[:10],
         "h30269_pe_pct": snapshot["h30269"]["pe_pct"],
         "h30269_pb_pct": snapshot["h30269"]["pb_pct"],
         "h30269_dividend_yield": snapshot["h30269"]["dividend_yield"],
         "efund_m60": snapshot["efund"]["momentum_60d"],
         "spcl_m60": snapshot["spcl_etf"]["momentum_60d"],
         "h30269_etf_m60": snapshot["h30269_etf"]["momentum_60d"],
-    })
-    snapshot["history"] = history[-12:]
+    }
+    snapshot["history"] = upsert_history(history, backfill + [current])
 
-    with open("snapshot.json", "w", encoding="utf-8") as f:
+    with open(SNAPSHOT_PATH, "w", encoding="utf-8") as f:
         json.dump(snapshot, f, ensure_ascii=False, indent=2)
+
+    print(f"snapshot updated: {generated_at}; history={len(snapshot['history'])}; warnings={len(warnings)}")
+
 
 if __name__ == "__main__":
     main()

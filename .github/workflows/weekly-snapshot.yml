@@ -1,5 +1,9 @@
 name: Weekly Strategy Snapshot
 
+concurrency:
+  group: weekly-snapshot
+  cancel-in-progress: false
+
 on:
   schedule:
     # GitHub Actions 的 cron 是 5 字段：分 时 日 月 周（UTC 时间）
@@ -21,7 +25,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install requests akshare pandas
+          pip install requests
 
       - name: Run snapshot script
         run: python scripts/fetch_snapshot.py
