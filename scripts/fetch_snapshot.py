@@ -14,7 +14,7 @@ def fetch_danjuan_valuations():
         code = it.get("index_code", "")
         result[code] = {
             "pe": it.get("pe"),
-            "pe_pct": it.get("pe_percentile"),   # 0–1，0 表示缺失
+            "pe_pct": it.get("pe_percentile"),   # 0–1
             "pb_pct": it.get("pb_percentile"),
             "dividend_yield": it.get("yeild"),
             "date": it.get("date"),
@@ -24,7 +24,7 @@ def fetch_danjuan_valuations():
 def fetch_fund_nav(fund_code):
     """用 AKShare 获取基金近期净值，返回 [(date, nav), ...]"""
     df = ak.fund_open_fund_info_em(symbol=fund_code, indicator="单位净值走势")
-    df = df.tail(80)  # 约 4 个月交易日，足够算 60 日动量
+    df = df.tail(80)
     return [(str(r["净值日期"]), float(r["单位净值"])) for _, r in df.iterrows()]
 
 def compute_momentum(prices, lookback=60):
@@ -33,41 +33,49 @@ def compute_momentum(prices, lookback=60):
         return None
     return prices[-1] / prices[-lookback - 1] - 1
 
+def fund_block(fund_code):
+    """取单只基金净值并计算 20/60 日动量"""
+    nav_pairs = fetch_fund_nav(fund_code)
+    navs = [p[1] for p in nav_pairs]
+    return {
+        "latest_nav": navs[-1] if navs else None,
+        "nav_date": nav_pairs[-1][0] if nav_pairs else None,
+        "momentum_20d": compute_momentum(navs, 20),
+        "momentum_60d": compute_momentum(navs, 60),
+    }
+
 def main():
     valuations = fetch_danjuan_valuations()
 
-    # 中证红利低波 CSIH30269
-    CSIH30269 = valuations.get("CSIH30269", {})
+    # 中证红利低波：蛋卷代码 CSIH30269
+    csi = valuations.get("CSIH30269", {})
 
-    # 标普红利低波50：先尝试蛋卷，取不到就降级
-    spcl = valuations.get("SPCLLHCP.SPI") or valuations.get("SPCLLHCP") or {}
-    spcl_covered = bool(spcl.get("pe_pct") or spcl.get("pb_pct"))
+    # 标普红利低波50：蛋卷不覆盖，用 008163 净值动量做趋势代理
+    spcl_fund = fund_block("008163")
 
-    # 易方达增强回报A 净值动量
-    nav_pairs = fetch_fund_nav("110017")
-    navs = [p[1] for p in nav_pairs]
-    nav_momentum_20 = compute_momentum(navs, 20)
-    nav_momentum_60 = compute_momentum(navs, 60)
+    # 易方达增强回报A + 中证红利低波联接基金净值
+    efund = fund_block("110017")
+    h30269_etf = fund_block("007466")
 
     snapshot = {
         "generated_at": datetime.datetime.utcnow().isoformat() + "Z",
-        "CSIH30269": {
-            "pe_pct": CSIH30269.get("pe_pct"),
-            "pb_pct": CSIH30269.get("pb_pct"),
-            "dividend_yield": CSIH30269.get("dividend_yield"),
+        # 键名与 index.html 保持一致：h30269
+        "h30269": {
+            "pe_pct": csi.get("pe_pct"),
+            "pb_pct": csi.get("pb_pct"),
+            "dividend_yield": csi.get("dividend_yield"),
         },
         "spcl": {
-            "covered": spcl_covered,
-            "pe_pct": spcl.get("pe_pct") if spcl_covered else None,
-            "pb_pct": spcl.get("pb_pct") if spcl_covered else None,
-            "dividend_yield": spcl.get("dividend_yield"),
+            "covered": False,   # 免费估值源不覆盖标普指数
+            "pe_pct": None,
+            "pb_pct": None,
+            "dividend_yield": None,
+            "proxy_momentum_60d": spcl_fund.get("momentum_60d"),
         },
-        "efund": {
-            "latest_nav": navs[-1] if navs else None,
-            "nav_date": nav_pairs[-1][0] if nav_pairs else None,
-            "momentum_20d": nav_momentum_20,
-            "momentum_60d": nav_momentum_60,
-        },
+        "efund": efund,
+        # 两只联接基金净值数据，方便页面后续扩展
+        "spcl_etf": spcl_fund,
+        "h30269_etf": h30269_etf,
     }
 
     with open("snapshot.json", "w", encoding="utf-8") as f:
