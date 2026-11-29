@@ -31,6 +31,7 @@
 <div class="grid" id="cards"></div>
 <div class="health" id="health"></div>
 <div class="card" id="momentum-bars"><h3>60日动量相对强弱（非估值）</h3></div>
+<div id="h30269-trend"></div>
 <script>
 const TIPS = {
   efund_m60: '含义：最新净值相对60个交易日前的涨跌幅。\n用途：观察债底与转债/权益仓位的短期节奏，动量过快拉升往往意味着超额已部分兑现。\n留意：绝对值显著偏离常态（如超过±5%）时，后续贡献节奏可能放缓。',
@@ -47,11 +48,10 @@ fetch('snapshot.json').then(r => r.json()).then(render).catch(() => {
 function miniTrend(values, color) {
   if (!values || values.length < 2) return '<span class="muted">历史不足</span>';
   const w = 120, h = 28, pad = 2;
-  const pbSeries = (values || []).map(h => h.h30269_pb_pct).filter(v => v != null);
-  const min = Math.min(...pbSeries), max = Math.max(...pbSeries);
+  const min = Math.min(...values), max = Math.max(...values);
   const range = max - min || 1;
-  const pts = pbSeries.map((v, i) => {
-    const x = pad + (i / (pbSeries.length - 1)) * (w - 2 * pad);
+  const pts = values.map((v, i) => {
+    const x = pad + (i / (values.length - 1)) * (w - 2 * pad);
     const y = h - pad - ((v - min) / range) * (h - 2 * pad);
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
@@ -128,6 +128,35 @@ function render(s) {
 
   document.getElementById('health').innerHTML =
     '<h3><span class="tip" data-tooltip="' + TIPS.health + '">策略健康度</span>（仅监测，非信号）</h3>' + healthItems.join('');
+  const bars = [
+    ['易方达增强回报A', s.efund?.momentum_60d],
+    ['标普红利低波联接', s.spcl_etf?.momentum_60d],
+    ['中证红利低波联接', s.h30269_etf?.momentum_60d],
+  ];
+  const maxAbs = Math.max(...bars.map(b => Math.abs(b[1] || 0)), 0.01);
+  document.getElementById('momentum-bars').innerHTML = bars.map(([name, v]) => {
+    if (v == null) return `<div class="muted">${name} 数据不足</div>`;
+    const pct = Math.abs(v) / maxAbs * 50;
+    const color = v >= 0 ? '#22c55e' : '#ef4444';
+    return `<div style="margin:6px 0;font-size:13px">${name}
+      <div style="display:flex;align-items:center;height:14px">
+        <div style="width:50%;display:flex;justify-content:flex-end">
+          ${v < 0 ? `<div style="width:${pct}%;height:10px;background:${color};border-radius:3px 0 0 3px"></div>` : ''}
+        </div>
+        <div style="width:1px;height:14px;background:#ccc"></div>
+        <div style="width:50%">
+          ${v >= 0 ? `<div style="width:${pct}%;height:10px;background:${color};border-radius:0 3px 3px 0"></div>` : ''}
+        </div>
+        <span style="margin-left:8px;color:${color};font-weight:600">${(v*100).toFixed(2)}%</span>
+      </div>
+    </div>`;
+  }).join('');
+  // 中证 PB 分位趋势线（在卡片里已经预留了位置的话，这里注入）
+  const pbSeries = (s.history || []).map(h => h.h30269_pb_pct).filter(v => v != null);
+  if (pbSeries.length >= 2) {
+    const trendEl = document.getElementById('h30269-trend');
+    if (trendEl) trendEl.innerHTML = miniTrend(pbSeries, '#eab308');
+  }
 }
 
 function card(title, body) {
@@ -154,30 +183,6 @@ function healthRow(label, status, detail) {
 }
 function fmt(v) { return v != null ? Number(v).toFixed(4) : '—'; }
 function fmtPct(v) { return v != null ? Number(v).toFixed(2) + '%' : '—'; }
-
-const bars = [
-  ['易方达增强回报A', s.efund?.momentum_60d],
-  ['标普红利低波联接', s.spcl_etf?.momentum_60d],
-  ['中证红利低波联接', s.h30269_etf?.momentum_60d],
-];
-const maxAbs = Math.max(...bars.map(b => Math.abs(b[1] || 0)), 0.01);
-document.getElementById('momentum-bars').innerHTML = bars.map(([name, v]) => {
-  if (v == null) return `<div class="muted">${name} 数据不足</div>`;
-  const pct = Math.abs(v) / maxAbs * 50;
-  const color = v >= 0 ? '#22c55e' : '#ef4444';
-  return `<div style="margin:6px 0;font-size:13px">${name}
-    <div style="display:flex;align-items:center;height:14px">
-      <div style="width:50%;display:flex;justify-content:flex-end">
-        ${v < 0 ? `<div style="width:${pct}%;height:10px;background:${color};border-radius:3px 0 0 3px"></div>` : ''}
-      </div>
-      <div style="width:1px;height:14px;background:#ccc"></div>
-      <div style="width:50%">
-        ${v >= 0 ? `<div style="width:${pct}%;height:10px;background:${color};border-radius:0 3px 3px 0"></div>` : ''}
-      </div>
-      <span style="margin-left:8px;color:${color};font-weight:600">${(v*100).toFixed(2)}%</span>
-    </div>
-  </div>`;
-}).join('');
 </script>
 </body>
 </html>
