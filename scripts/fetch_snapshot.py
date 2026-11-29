@@ -22,8 +22,16 @@ def fetch_danjuan_valuations():
     return result
 
 def fetch_fund_nav(fund_code):
-    """用 AKShare 获取基金近期净值，返回 [(date, nav), ...]"""
-    df = ak.fund_open_fund_info_em(symbol=fund_code, indicator="单位净值走势")
+    """用 AKShare 获取基金近期净值，兼容不同参数格式"""
+    try:
+        df = ak.fund_open_fund_info_em(symbol=fund_code, indicator="单位净值走势")
+    except Exception:
+        df = ak.fund_open_fund_info_em(fund_code, "单位净值走势")
+    
+    if df is None or df.empty:
+        # 位置参数再试一次
+        df = ak.fund_open_fund_info_em(fund_code, "单位净值走势")
+    
     df = df.tail(80)
     return [(str(r["净值日期"]), float(r["单位净值"])) for _, r in df.iterrows()]
 
