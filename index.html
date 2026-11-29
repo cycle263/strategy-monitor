@@ -14,6 +14,16 @@
   .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; }
   .dot-ok { background:#22c55e; } .dot-warn { background:#eab308; } .dot-na { background:#94a3b8; }
   .muted { color:#777; font-size:13px; }
+  .tip { position: relative; cursor: help; border-bottom: 1px dashed #aaa; }
+  .tip:hover::after {
+    content: attr(data-tooltip);
+    position: absolute; left: 0; bottom: 130%; z-index: 10;
+    width: 280px; padding: 10px 12px;
+    background: #1f2937; color: #f9fafb;
+    font-size: 12px; line-height: 1.5; font-weight: 400;
+    border-radius: 8px; white-space: normal;
+    box-shadow: 0 4px 12px rgba(0,0,0,.15);
+  }
 </style>
 </head>
 <body>
@@ -22,6 +32,14 @@
 <div class="health" id="health"></div>
 
 <script>
+const TIPS = {
+  efund_m60: '含义：最新净值相对60个交易日前的涨跌幅。\n用途：观察债底与转债/权益仓位的短期节奏，动量过快拉升往往意味着超额已部分兑现。\n留意：绝对值显著偏离常态（如超过±5%）时，后续贡献节奏可能放缓。',
+  h_pe: '含义：当前市盈率在历史区间中的位置。\n用途：辅助判断估值温度，但红利策略中盈利波动大，PE分位不如PB分位稳定。\n留意：PE与PB分位出现明显背离时，优先参考PB。',
+  h_pb: '含义：当前市净率的历史分位，分母比盈利稳定，在红利策略中参考价值更高。\n用途：权重边界的主要约束——分位高时收紧上限，分位低时放宽下限。\n留意：持续高于70%意味着估值保护变薄。',
+  h_div: '含义：指数成分股分红总额与市值的比值。\n用途：股息率与无风险利率的差距，是红利资产防御吸引力的核心来源。\n留意：股息率相对历史中位数明显偏低时，防御逻辑减弱。',
+  sp_proxy: '含义：以008163联接基金净值动量替代指数估值分位。\n用途：免费数据源不覆盖标普指数估值，只能用趋势代理回答“该端是否仍在正常节奏中”。\n留意：这不是估值指标，不能用来判断贵贱，只能观察趋势是否极端反转。',
+  health: '含义：每个灯对应一条“原配比逻辑是否仍成立”的检查项。\n用途：灰色=数据不足，绿色=逻辑仍成立，黄色=值得留意。\n提醒：指示灯不构成调仓建议，只提示哪条逻辑需要你人工复核。'
+};
 fetch('snapshot.json').then(r => r.json()).then(render).catch(() => {
   document.getElementById('asof').textContent = '⚠ 快照加载失败，请检查 snapshot.json 是否存在';
 });
@@ -36,16 +54,16 @@ function render(s) {
   cards.push(card('易方达增强回报A', `
     <div class="metric">净值 ${fmt(ef.latest_nav)} <span class="muted">(${ef.nav_date || '—'})</span></div>
     <div class="metric">20日动量 ${momentum(ef.momentum_20d)}</div>
-    <div class="metric">60日动量 ${momentum(ef.momentum_60d)}</div>
+    <div class="metric"><span class="tip" data-tooltip="${TIPS.efund_m60}">60日动量</span> ${momentum(ef.momentum_60d)}</div>
     <div class="muted">动量反映债底/转债仓位短期节奏，非买卖信号</div>
   `));
 
   // 中证红利低波
   const h = s.CSIH30269 || {};
-  cards.push(card('中证红利低波 CSIH30269', `
-    ${tempBar('PE分位', h.pe_pct)}
-    ${tempBar('PB分位', h.pb_pct)}
-    <div class="metric">股息率 ${fmtPct(h.dividend_yield)}</div>
+  cards.push(card('中证红利低波 H30269', `
+    ${tempBar('PE分位', h.pe_pct, TIPS.h_pe)}
+    ${tempBar('PB分位', h.pb_pct, TIPS.h_pb)}
+    <div class="metric"><span class="tip" data-tooltip="${TIPS.h_div}">股息率</span> ${fmtPct(h.dividend_yield)}</div>
   `));
 
   // 标普红利低波50
@@ -55,8 +73,8 @@ function render(s) {
     spBody = `${tempBar('PE分位', sp.pe_pct)}${tempBar('PB分位', sp.pb_pct)}<div class="metric">股息率 ${fmtPct(sp.dividend_yield)}</div>`;
   } else {
     spBody = `<div class="metric muted">估值分位数据源未覆盖（免费接口限制）</div>
-          <div class="metric">60日净值动量代理 ${momentum(sp.proxy_momentum_60d)}</div>
-          <div class="muted">以 008163 净值动量替代趋势监测，非估值分位</div>`;
+          <div class="metric"><span class="tip" data-tooltip="${TIPS.sp_proxy}">60日净值动量代理</span> ${momentum(sp.proxy_momentum_60d)}</div>
+          <div class="muted">以008163净值动量替代趋势监测，非估值分位</div>`;
   }
   cards.push(card('标普红利低波50', spBody));
 
@@ -87,17 +105,18 @@ function render(s) {
   ));
 
   document.getElementById('health').innerHTML =
-    '<h3>策略健康度（仅监测，非信号）</h3>' + healthItems.join('');
+    '<h3><span class="tip" data-tooltip="' + TIPS.health + '">策略健康度</span>（仅监测，非信号）</h3>' + healthItems.join('');
 }
 
 function card(title, body) {
   return `<div class="card"><h3>${title}</h3>${body}</div>`;
 }
-function tempBar(label, pct) {
-  if (pct == null) return `<div class="metric muted">${label} 数据不足</div>`;
+function tempBar(label, pct, tip) {
+  const labelHtml = tip ? `<span class="tip" data-tooltip="${tip}">${label}</span>` : label;
+  if (pct == null) return `<div class="metric muted">${labelHtml} 数据不足</div>`;
   const p = Math.min(Math.max(pct, 0), 1);
   const color = p < 0.3 ? '#22c55e' : p < 0.7 ? '#eab308' : '#ef4444';
-  return `<div class="metric">${label} ${(p*100).toFixed(0)}%
+  return `<div class="metric">${labelHtml} ${(p*100).toFixed(0)}%
     <div class="bar-bg"><div class="bar-fill" style="width:${p*100}%;background:${color}"></div></div>
   </div>`;
 }
