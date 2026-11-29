@@ -20,7 +20,7 @@ def fetch_danjuan_valuations():
             "date": it.get("date"),
         }
     return result
-
+    
 def fetch_fund_nav(fund_code):
     df = None
     for args in [(fund_code, "单位净值走势"), (fund_code, "单位净值走势")]:
@@ -34,6 +34,44 @@ def fetch_fund_nav(fund_code):
         return []
     df = df.tail(80)
     return [(str(r["净值日期"]), float(r["单位净值"])) for _, r in df.iterrows()]
+
+def nav_on_or_before(nav_pairs, target_date):
+    """在净值序列中找到 target_date 当天或之前最近的一条"""
+    candidates = [(d, v) for d, v in nav_pairs if d <= target_date]
+    return candidates[-1] if candidates else (None, None)
+
+def backfill_history(fund_codes, weeks=2):
+    """拉取三只基金净值，按周五对齐，补出最近 N 周的历史动量记录"""
+    from datetime import datetime, timedelta
+    
+    all_navs = {code: fetch_fund_nav(code) for code in fund_codes}
+    records = []
+    today = datetime.utcnow().date()
+    
+    for i in range(weeks, 0, -1):
+        target = today - timedelta(weeks=i)
+        # 对齐到最近的周五
+        target -= timedelta(days=(target.weekday() - 4) % 7)
+        date_str = target.strftime("%Y-%m-%d")
+        
+        rec = {"date": date_str}
+        for code, label in [("110017", "efund_m60"), ("008163", "spcl_m60"), ("007466", "h30269_etf_m60")]:
+            pairs = all_navs.get(code, [])
+            _, nav_at = nav_on_or_before(pairs, date_str)
+            # 找 target 之前第 60 个交易日的净值
+            idx = next((j for j, (d, _) in enumerate(pairs) if d >= date_str), None)
+            if idx is not None and idx >= 60:
+                rec[label] = pairs[idx][1] / pairs[idx - 60][1] - 1
+            else:
+                rec[label] = None
+        
+        # 估值分位历史：蛋卷接口不提供时间序列，留 None
+        rec["h30269_pe_pct"] = None
+        rec["h30269_pb_pct"] = None
+        rec["h30269_dividend_yield"] = None
+        records.append(rec)
+    
+    return records
 
 def compute_momentum(prices, lookback=60):
     """简单动量：最新价 / N日前价格 - 1"""
@@ -94,7 +132,14 @@ def main():
             history = old.get("history", [])
     except Exception:
         pass
-    
+
+    # 回填上上周、上周（如果历史里还没有这两周）
+    existing_dates = {h["date"] for h in history}
+    backfill = backfill_history(["110017", "008163", "007466"], weeks=2)
+    for rec in backfill:
+        if rec["date"] not in existing_dates:
+            history.insert(0, rec)
+            
     history.append({
         "date": snapshot["generated_at"][:10],
         "h30269_pe_pct": snapshot["h30269"]["pe_pct"],
