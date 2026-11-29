@@ -54,9 +54,9 @@ function render(s) {
   if (sp.covered) {
     spBody = `${tempBar('PE分位', sp.pe_pct)}${tempBar('PB分位', sp.pb_pct)}<div class="metric">股息率 ${fmtPct(sp.dividend_yield)}</div>`;
   } else {
-    spBody = `<div class="metric muted">估值分位数据源未覆盖</div>
-              <div class="metric">股息率 ${fmtPct(sp.dividend_yield)}</div>
-              <div class="muted">参考 ETF 515450 手动查看行情</div>`;
+    spBody = `<div class="metric muted">估值分位数据源未覆盖（免费接口限制）</div>
+          <div class="metric">60日净值动量代理 ${momentum(sp.proxy_momentum_60d)}</div>
+          <div class="muted">以 008163 净值动量替代趋势监测，非估值分位</div>`;
   }
   cards.push(card('标普红利低波50', spBody));
 
@@ -70,9 +70,9 @@ function render(s) {
     h.pb_pct != null ? `当前 ${(h.pb_pct*100).toFixed(0)}%` : '数据不足'
   ));
   healthItems.push(healthRow(
-    '标普红利低波股息率具有防御吸引力',
-    sp.dividend_yield != null ? (Number(sp.dividend_yield) > 3 ? 'ok' : 'warn') : 'na',
-    sp.dividend_yield != null ? `当前 ${Number(sp.dividend_yield).toFixed(1)}%` : '数据不足'
+    '标普红利低波端趋势未出现极端反转',
+    sp.proxy_momentum_60d != null ? (Math.abs(sp.proxy_momentum_60d) < 0.08 ? 'ok' : 'warn') : 'na',
+    sp.proxy_momentum_60d != null ? `60日动量 ${(sp.proxy_momentum_60d*100).toFixed(1)}%` : '数据不足'
   ));
   healthItems.push(healthRow(
     '易方达60日动量未出现极端拉升',
