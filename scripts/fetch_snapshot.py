@@ -13,7 +13,8 @@ FUNDS = [
     ("008163", "spcl_etf"),
     ("007466", "h30269_etf"),
 ]
-ETF_FUNDS = [
+NAV_HISTORY_FUNDS = [
+    ("110017", "efund", "易方达增强回报A"),
     ("512890", "h30269", "中证红利低波ETF"),
     ("515450", "spcl", "标普红利低波50ETF"),
 ]
@@ -181,22 +182,22 @@ def main():
             warnings.append(f"{code} 净值使用旧快照")
         fund_blocks[key] = block
 
-    etf_nav_history = {}
-    for code, key, name in ETF_FUNDS:
+    nav_history = {}
+    for code, key, name in NAV_HISTORY_FUNDS:
         try:
-            nav_pairs = fetch_fund_nav(code, min_records=260, max_pages=13)
+            nav_pairs = navs_by_code.get(code) or fetch_fund_nav(code, min_records=260, max_pages=13)
             navs_by_code[code] = nav_pairs
             nav_status[code] = {"status": "ok", "records": len(nav_pairs)}
             series = build_nav_history_12m(nav_pairs)
             if len(series) < 2:
-                raise ValueError("ETF NAV history has fewer than two valid records")
+                raise ValueError("NAV history has fewer than two valid records")
         except Exception as exc:
             nav_status[code] = {"status": "error", "records": 0}
             series = previous.get("etf_nav_history", {}).get(key, {}).get("series", [])
             if series:
                 nav_status[code]["status"] = "cache"
-            warnings.append(f"{code} ETF净值获取失败：{exc}")
-        etf_nav_history[key] = {"code": code, "name": name, "series": series}
+            warnings.append(f"{code} 净值历史获取失败：{exc}")
+        nav_history[key] = {"code": code, "name": name, "series": series}
 
     generated_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     snapshot = {
@@ -206,6 +207,27 @@ def main():
             "pb_pct": csi.get("pb_pct"),
             "dividend_yield": csi.get("dividend_yield"),
             "valuation_date": csi.get("date"),
+        },
+        "asset_valuations": {
+            "efund": {
+                "covered": False,
+                "pe_pct": None,
+                "pb_pct": None,
+                "dividend_yield": None,
+            },
+            "spcl": {
+                "covered": False,
+                "pe_pct": None,
+                "pb_pct": None,
+                "dividend_yield": None,
+            },
+            "h30269": {
+                "covered": True,
+                "pe_pct": csi.get("pe_pct"),
+                "pb_pct": csi.get("pb_pct"),
+                "dividend_yield": csi.get("dividend_yield"),
+                "valuation_date": csi.get("date"),
+            },
         },
         "spcl": {
             "covered": False,
@@ -217,7 +239,7 @@ def main():
         "efund": fund_blocks["efund"],
         "spcl_etf": fund_blocks["spcl_etf"],
         "h30269_etf": fund_blocks["h30269_etf"],
-        "etf_nav_history": etf_nav_history,
+        "etf_nav_history": nav_history,
         "data_sources": {
             "valuation": {
                 "provider": "danjuan",
@@ -239,6 +261,10 @@ def main():
         "h30269_pe_pct": snapshot["h30269"]["pe_pct"],
         "h30269_pb_pct": snapshot["h30269"]["pb_pct"],
         "h30269_dividend_yield": snapshot["h30269"]["dividend_yield"],
+        "efund_pe_pct": None,
+        "efund_pb_pct": None,
+        "spcl_pe_pct": None,
+        "spcl_pb_pct": None,
         "efund_m60": snapshot["efund"]["momentum_60d"],
         "spcl_m60": snapshot["spcl_etf"]["momentum_60d"],
         "h30269_etf_m60": snapshot["h30269_etf"]["momentum_60d"],

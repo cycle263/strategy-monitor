@@ -147,7 +147,7 @@
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
   .legend .zone i { height: 10px; border-radius: 3px; }
-  .nav-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px; }
+  .nav-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
   .nav-stat { padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--line); }
   .nav-stat .name { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; }
   .nav-stat .name i { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
@@ -241,7 +241,7 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>ETF净值走势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看每日净值</p></div>
+      <div><h3>净值走势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看三项资产净值</p></div>
     </div>
     <div class="nav-stats" id="nav-stats"></div>
     <div class="legend" id="nav-legend"></div>
@@ -254,7 +254,7 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>中证红利低波估值分位趋势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看 PE / PB 分位</p></div>
+      <div><h3>三资产估值分位趋势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；实线为 PE、虚线为 PB</p></div>
     </div>
     <div class="legend" id="valuation-legend"></div>
     <div class="nav-chart-container" id="valuation-chart-container">
@@ -755,17 +755,26 @@ function renderCharts(s, history) {
   renderNavChart(s);
 
   const valuationSeries = [
-    { name: 'PE分位', key: 'h30269_pe_pct', color: '#8b5cf6' },
-    { name: 'PB分位', key: 'h30269_pb_pct', color: '#f43f5e' },
+    { name: '易方达 PE分位', key: 'efund_pe_pct', color: COLORS.efund },
+    { name: '易方达 PB分位', key: 'efund_pb_pct', color: COLORS.efund, dash: '6 4' },
+    { name: '标普红利低波 PE分位', key: 'spcl_pe_pct', color: COLORS.spcl },
+    { name: '标普红利低波 PB分位', key: 'spcl_pb_pct', color: COLORS.spcl, dash: '6 4' },
+    { name: '中证红利低波 PE分位', key: 'h30269_pe_pct', color: COLORS.h30269 },
+    { name: '中证红利低波 PB分位', key: 'h30269_pb_pct', color: COLORS.h30269, dash: '6 4' },
   ].map(item => ({ ...item, values: history.map(h => ({ date: h.date, value: h[item.key] })) }));
-  document.getElementById('valuation-legend').innerHTML = valuationSeries.map(item => `<span><i style="background:${item.color}"></i>${item.name}</span>`).join('');
+  document.getElementById('valuation-legend').innerHTML = [
+    { name: '易方达增强回报A', color: COLORS.efund },
+    { name: '标普红利低波50', color: COLORS.spcl },
+    { name: '中证红利低波', color: COLORS.h30269 },
+  ].map(item => `<span><i style="background:${item.color}"></i>${item.name}</span>`).join('')
+    + '<span>实线=PE · 虚线=PB</span>';
   renderTrendChart('valuation', valuationSeries, {
     yMin: 0,
     yMax: 1,
     yFormat: v => (v * 100).toFixed(0) + '%',
     valueFormat: v => (v * 100).toFixed(2) + '%',
     emptyMessage: '估值历史记录不足，至少需要两个快照日期才能绘制趋势。',
-    note: valid => `估值分位来自每周蛋卷快照，当前覆盖 ${valid[0]} 至 ${valid[valid.length - 1]}，共 ${valid.length} 个有效快照；历史不足半年的部分会随每周自动更新逐步补齐，空缺日期不作插值。`,
+    note: valid => `估值趋势已按三资产预留 PE / PB 分位。当前仅中证红利低波有公开估值分位，覆盖 ${valid[0]} 至 ${valid[valid.length - 1]}，共 ${valid.length} 个有效快照；易方达与标普端暂无对应公开估值源，显示为缺失，不用动量或净值替代。`,
   });
 }
 
@@ -902,9 +911,11 @@ function renderNavChart(s) {
   const navData = s.etf_nav_history || {};
   const h30269 = navData.h30269 || {};
   const spcl = navData.spcl || {};
+  const efund = navData.efund || {};
   const navTooltip = document.getElementById('nav-tooltip');
   navTooltip.hidden = true;
   const navSeries = [
+    { name: efund.name || '易方达增强回报A', code: efund.code || '110017', color: COLORS.efund, raw: efund.series },
     { name: h30269.name || '中证红利低波ETF', code: h30269.code || '512890', color: COLORS.h30269, raw: h30269.series },
     { name: spcl.name || '标普红利低波50ETF', code: spcl.code || '515450', color: COLORS.spcl, raw: spcl.series },
   ].map(item => ({
@@ -951,7 +962,7 @@ function renderNavChart(s) {
   const lowLine = navMin + navRange / 3;
   const midLine = navMin + navRange / 2;
   const highLine = navMin + navRange * 2 / 3;
-  navNote.textContent = `分区口径：各ETF净值先按自身期初归一化为100，再以近12月合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近12个月相对位置，不代表估值高低或买卖信号。`;
+  navNote.textContent = `分区口径：各资产净值先按自身期初归一化为100，再以近12月合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近12个月相对位置，不代表估值高低或买卖信号。`;
   const navChart = document.getElementById('nav-chart');
   const chartWidth = Math.max(860, (navChart.clientWidth || 860) * 2);
   navChart.innerHTML = lineChart(normalizedSeries, {
@@ -1128,7 +1139,7 @@ function lineChart(series, options = {}) {
       .sort((a, b) => a.idx - b.idx);
     if (!points.length) continue;
     const coords = points.map(v => `${x(v.idx).toFixed(1)},${y(v.value).toFixed(1)}`).join(' ');
-    svg += `<polyline points="${coords}" fill="none" stroke="${item.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    svg += `<polyline points="${coords}" fill="none" stroke="${item.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"${item.dash ? ` stroke-dasharray="${item.dash}"` : ''}/>`;
     for (const v of points) {
       svg += `<circle cx="${x(v.idx).toFixed(1)}" cy="${y(v.value).toFixed(1)}" r="3.2" fill="${item.color}"><title>${esc(item.name)} ${esc(v.date)}：${yFormat(v.value)}</title></circle>`;
     }
