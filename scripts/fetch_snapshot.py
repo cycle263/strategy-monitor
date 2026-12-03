@@ -99,7 +99,7 @@ def build_fund_block(nav_pairs):
     }
 
 
-def build_nav_history_24m(nav_pairs, days=730):
+def build_nav_history_12m(nav_pairs, days=365):
     if not nav_pairs:
         return []
     end_date = datetime.strptime(nav_pairs[-1][0], "%Y-%m-%d").date()
@@ -111,7 +111,7 @@ def build_nav_history_24m(nav_pairs, days=730):
     ]
 
 
-def backfill_history(navs_by_code, weeks=104):
+def backfill_history(navs_by_code, weeks=52):
     records = []
     nav_dates = [date for pairs in navs_by_code.values() for date, _ in pairs]
     if not nav_dates:
@@ -130,7 +130,7 @@ def backfill_history(navs_by_code, weeks=104):
     return records
 
 
-def upsert_history(history, records, limit=105):
+def upsert_history(history, records, limit=53):
     by_date = {}
     for rec in history:
         if rec.get("date"):
@@ -169,7 +169,7 @@ def main():
     nav_status = {}
     for code, key in FUNDS:
         try:
-            navs_by_code[code] = fetch_fund_nav(code, min_records=600, max_pages=32)
+            navs_by_code[code] = fetch_fund_nav(code, min_records=320, max_pages=16)
             nav_status[code] = {"status": "ok", "records": len(navs_by_code[code])}
         except Exception as exc:
             navs_by_code[code] = []
@@ -185,10 +185,10 @@ def main():
     nav_history = {}
     for code, key, name in NAV_HISTORY_FUNDS:
         try:
-            nav_pairs = navs_by_code.get(code) or fetch_fund_nav(code, min_records=600, max_pages=32)
+            nav_pairs = navs_by_code.get(code) or fetch_fund_nav(code, min_records=260, max_pages=13)
             navs_by_code[code] = nav_pairs
             nav_status[code] = {"status": "ok", "records": len(nav_pairs)}
-            series = build_nav_history_24m(nav_pairs)
+            series = build_nav_history_12m(nav_pairs)
             if len(series) < 2:
                 raise ValueError("NAV history has fewer than two valid records")
         except Exception as exc:
@@ -255,7 +255,7 @@ def main():
     }
 
     history = previous.get("history", [])
-    backfill = backfill_history(navs_by_code, weeks=104)
+    backfill = backfill_history(navs_by_code, weeks=52)
     current = {
         "date": datetime.now(SHANGHAI).date().isoformat(),
         "h30269_pe_pct": snapshot["h30269"]["pe_pct"],

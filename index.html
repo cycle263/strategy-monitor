@@ -241,7 +241,7 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>60日动量趋势对比（近24月）</h3><p>默认定位最近6月，可横向滚动查看更早18个月；悬停查看三端动量</p></div>
+      <div><h3>60日动量趋势对比（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看三端动量</p></div>
     </div>
     <div class="legend" id="momentum-legend"></div>
     <div class="nav-chart-container" id="momentum-chart-container">
@@ -253,7 +253,7 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>净值走势（近24月）</h3><p>默认定位最近6月，可横向滚动查看更早18个月；悬停查看三项资产净值</p></div>
+      <div><h3>净值走势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看三项资产净值</p></div>
     </div>
     <div class="drawdown-alert" id="drawdown-alert" role="alert" hidden></div>
     <div class="rebound-alert" id="rebound-alert" role="status" hidden></div>
@@ -268,7 +268,7 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>三资产估值分位趋势（近24月）</h3><p>默认定位最近6月，可横向滚动查看更早18个月；实线为 PE、虚线为 PB</p></div>
+      <div><h3>三资产估值分位趋势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；实线为 PE、虚线为 PB</p></div>
     </div>
     <div class="legend" id="valuation-legend"></div>
     <div class="nav-chart-container" id="valuation-chart-container">
@@ -797,7 +797,7 @@ function renderTrendChart(id, series, options) {
   const tooltip = document.getElementById(`${id}-tooltip`);
   const note = document.getElementById(`${id}-note`);
   tooltip.hidden = true;
-  const chartWidth = Math.max(1080, (chart.clientWidth || 860) * 3);
+  const chartWidth = Math.max(860, (chart.clientWidth || 860) * 2);
   chart.innerHTML = lineChart(series, {
     width: chartWidth,
     scrollable: true,
@@ -1027,9 +1027,9 @@ function renderNavChart(s) {
   const lowLine = navMin + navRange / 3;
   const midLine = navMin + navRange / 2;
   const highLine = navMin + navRange * 2 / 3;
-  navNote.textContent = `分区口径：各资产净值先按自身期初归一化为100，再以近24月合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近24个月相对位置，不代表估值高低或买卖信号。`;
+  navNote.textContent = `分区口径：各资产净值先按自身期初归一化为100，再以近12月合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近12个月相对位置，不代表估值高低或买卖信号。`;
   const navChart = document.getElementById('nav-chart');
-  const chartWidth = Math.max(1080, (navChart.clientWidth || 860) * 3);
+  const chartWidth = Math.max(860, (navChart.clientWidth || 860) * 2);
   navChart.innerHTML = lineChart(normalizedSeries, {
     width: chartWidth,
     scrollable: true,
