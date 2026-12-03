@@ -104,6 +104,12 @@
     margin-bottom: 18px; padding: 12px 16px; border-radius: 12px; font-size: 13px;
     color: #92400e; background: #fffbeb; border: 1px solid #fde68a;
   }
+  .drawdown-alert {
+    margin-bottom: 14px; padding: 12px 16px; border-radius: 12px; font-size: 13px;
+    color: #991b1b; background: #fef2f2; border: 1px solid #fecaca;
+  }
+  .drawdown-alert strong { font-size: 14px; }
+  .drawdown-alert ul { margin: 6px 0 0; padding-left: 20px; }
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 18px; }
   .asset-card { position: relative; overflow: hidden; }
   .asset-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--accent, var(--blue)); }
@@ -229,7 +235,7 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>60日动量趋势对比（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看三端动量</p></div>
+      <div><h3>60日动量趋势对比（近24月）</h3><p>默认定位最近6月，可横向滚动查看更早18个月；悬停查看三端动量</p></div>
     </div>
     <div class="legend" id="momentum-legend"></div>
     <div class="nav-chart-container" id="momentum-chart-container">
@@ -241,8 +247,9 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>净值走势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；悬停查看三项资产净值</p></div>
+      <div><h3>净值走势（近24月）</h3><p>默认定位最近6月，可横向滚动查看更早18个月；悬停查看三项资产净值</p></div>
     </div>
+    <div class="drawdown-alert" id="drawdown-alert" role="alert" hidden></div>
     <div class="nav-stats" id="nav-stats"></div>
     <div class="legend" id="nav-legend"></div>
     <div class="nav-chart-container" id="nav-chart-container">
@@ -254,7 +261,7 @@
 
   <section class="card chart-card">
     <div class="chart-head">
-      <div><h3>三资产估值分位趋势（近12月）</h3><p>默认定位最近6月，可横向滚动查看更早6个月；实线为 PE、虚线为 PB</p></div>
+      <div><h3>三资产估值分位趋势（近24月）</h3><p>默认定位最近6月，可横向滚动查看更早18个月；实线为 PE、虚线为 PB</p></div>
     </div>
     <div class="legend" id="valuation-legend"></div>
     <div class="nav-chart-container" id="valuation-chart-container">
@@ -783,7 +790,7 @@ function renderTrendChart(id, series, options) {
   const tooltip = document.getElementById(`${id}-tooltip`);
   const note = document.getElementById(`${id}-note`);
   tooltip.hidden = true;
-  const chartWidth = Math.max(860, (chart.clientWidth || 860) * 2);
+  const chartWidth = Math.max(1080, (chart.clientWidth || 860) * 3);
   chart.innerHTML = lineChart(series, {
     width: chartWidth,
     scrollable: true,
@@ -881,6 +888,20 @@ function bindTrendChartHover(svg, series, tooltip, container, valueFormat) {
   svg.addEventListener('pointerleave', hide);
 }
 
+function currentDrawdown(values) {
+  if (!values.length) return null;
+  let peak = values[0];
+  for (const item of values) {
+    if (item.value > peak.value) peak = item;
+  }
+  const latest = values[values.length - 1];
+  return {
+    value: latest.value / peak.value - 1,
+    peakDate: peak.date,
+    latestDate: latest.date,
+  };
+}
+
 function navHistoryStats(values) {
   if (values.length < 2) return null;
   const first = values[0].value;
@@ -933,12 +954,21 @@ function renderNavChart(s) {
       { color: '#fef3c7', label: '中位区' },
       { color: '#dcfce7', label: '低位区' },
     ].map(item => `<span class="zone"><i style="background:${item.color}"></i>${item.label}</span>`).join('');
-  document.getElementById('nav-stats').innerHTML = navSeries.map(item => {
+  const drawdowns = navSeries.map(item => ({ ...item, drawdown: currentDrawdown(item.values) }));
+  const drawdownAlerts = drawdowns.filter(item => item.drawdown && item.drawdown.value <= -0.05);
+  const drawdownAlert = document.getElementById('drawdown-alert');
+  drawdownAlert.hidden = drawdownAlerts.length === 0;
+  drawdownAlert.innerHTML = drawdownAlerts.length
+    ? `<strong>回撤告警：${drawdownAlerts.length} 项资产当前回撤超过 5%</strong><ul>${drawdownAlerts.map(item => `<li>${esc(item.name)}（${esc(item.code)}）当前回撤 <strong>${fmtPct(item.drawdown.value)}</strong>，较 ${esc(item.drawdown.peakDate)} 的近24个月最高净值回落</li>`).join('')}</ul>`
+    : '';
+
+  document.getElementById('nav-stats').innerHTML = drawdowns.map(item => {
     const stats = navHistoryStats(recentNavValues(item.values));
-    if (!stats) {
+    const drawdown = item.drawdown;
+    if (!stats || !drawdown) {
       return `<div class="nav-stat"><div class="name"><i style="background:${item.color}"></i>${esc(item.name)}</div><div class="value">暂无足够净值数据</div></div>`;
     }
-    return `<div class="nav-stat"><div class="name"><i style="background:${item.color}"></i>${esc(item.name)} <span class="asset-code">${esc(item.code)}</span></div><div class="value">区间收益 <strong class="${tone(stats.returnPct)}">${fmtPct(stats.returnPct)}</strong> · 最大回撤 <strong class="neg">${fmtPct(stats.maxDrawdown)}</strong><br>${esc(stats.startDate)} 至 ${esc(stats.endDate)}</div></div>`;
+    return `<div class="nav-stat"><div class="name"><i style="background:${item.color}"></i>${esc(item.name)} <span class="asset-code">${esc(item.code)}</span></div><div class="value">区间收益 <strong class="${tone(stats.returnPct)}">${fmtPct(stats.returnPct)}</strong> · 近6月最大回撤 <strong class="neg">${fmtPct(stats.maxDrawdown)}</strong><br>当前回撤 <strong class="${drawdown.value <= -0.05 ? 'neg' : tone(drawdown.value)}">${fmtPct(drawdown.value)}</strong>（较 ${esc(drawdown.peakDate)} 峰值）<br>${esc(stats.startDate)} 至 ${esc(stats.endDate)}</div></div>`;
   }).join('');
 
   const normalizedSeries = navSeries.map(item => {
@@ -962,9 +992,9 @@ function renderNavChart(s) {
   const lowLine = navMin + navRange / 3;
   const midLine = navMin + navRange / 2;
   const highLine = navMin + navRange * 2 / 3;
-  navNote.textContent = `分区口径：各资产净值先按自身期初归一化为100，再以近12月合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近12个月相对位置，不代表估值高低或买卖信号。`;
+  navNote.textContent = `分区口径：各资产净值先按自身期初归一化为100，再以近24月合并最低/最高值三等分。低位区 ${navMin.toFixed(1)}–${lowLine.toFixed(1)}，中位区 ${lowLine.toFixed(1)}–${highLine.toFixed(1)}，高位区 ${highLine.toFixed(1)}–${navMax.toFixed(1)}；仅表示近24个月相对位置，不代表估值高低或买卖信号。`;
   const navChart = document.getElementById('nav-chart');
-  const chartWidth = Math.max(860, (navChart.clientWidth || 860) * 2);
+  const chartWidth = Math.max(1080, (navChart.clientWidth || 860) * 3);
   navChart.innerHTML = lineChart(normalizedSeries, {
     width: chartWidth,
     scrollable: true,
