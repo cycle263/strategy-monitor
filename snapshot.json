@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-08T02:42:27.143920Z",
+  "generated_at": "2026-12-08T23:51:05.425007Z",
   "h30269": {
-    "pe_pct": 0.7984,
-    "pb_pct": 0.692,
-    "dividend_yield": 0.0448,
-    "valuation_date": "2026-12-07"
+    "pe_pct": 0.7948,
+    "pb_pct": 0.6796,
+    "dividend_yield": 0.0454,
+    "valuation_date": "2026-12-08"
   },
   "asset_valuations": {
     "efund": {
@@ -21,10 +21,10 @@
     },
     "h30269": {
       "covered": true,
-      "pe_pct": 0.7984,
-      "pb_pct": 0.692,
-      "dividend_yield": 0.0448,
-      "valuation_date": "2026-12-07"
+      "pe_pct": 0.7948,
+      "pb_pct": 0.6796,
+      "dividend_yield": 0.0454,
+      "valuation_date": "2026-12-08"
     }
   },
   "spcl": {
@@ -32,25 +32,25 @@
     "pe_pct": null,
     "pb_pct": null,
     "dividend_yield": null,
-    "proxy_momentum_60d": 0.08000380517503802
+    "proxy_momentum_60d": 0.08509412216673073
   },
   "efund": {
-    "latest_nav": 1.4009,
-    "nav_date": "2026-12-07",
-    "momentum_20d": -0.003131004056073361,
-    "momentum_60d": -0.009264497878359146
+    "latest_nav": 1.4014,
+    "nav_date": "2026-12-08",
+    "momentum_20d": -0.0016385267507301737,
+    "momentum_60d": 0.0017155110793423134
   },
   "spcl_etf": {
-    "latest_nav": 1.1353,
-    "nav_date": "2026-12-07",
-    "momentum_20d": 0.03955681714128745,
-    "momentum_60d": 0.08000380517503802
+    "latest_nav": 1.1298,
+    "nav_date": "2026-12-08",
+    "momentum_20d": 0.03641867718557923,
+    "momentum_60d": 0.08509412216673073
   },
   "h30269_etf": {
-    "latest_nav": 1.6993,
-    "nav_date": "2026-12-07",
-    "momentum_20d": 0.006575050349484801,
-    "momentum_60d": 0.027885313331720285
+    "latest_nav": 1.6899,
+    "nav_date": "2026-12-08",
+    "momentum_20d": 0.0048760183148004455,
+    "momentum_60d": 0.03149606299212593
   },
   "etf_nav_history": {
     "efund": {
@@ -1024,6 +1024,10 @@
         {
           "date": "2026-12-07",
           "nav": 1.4009
+        },
+        {
+          "date": "2026-12-08",
+          "nav": 1.4014
         }
       ]
     },
@@ -1998,6 +2002,10 @@
         {
           "date": "2026-12-07",
           "nav": 1.2502
+        },
+        {
+          "date": "2026-12-08",
+          "nav": 1.2467
         }
       ]
     },
@@ -2972,6 +2980,10 @@
         {
           "date": "2026-12-07",
           "nav": 1.5278
+        },
+        {
+          "date": "2026-12-08",
+          "nav": 1.5199
         }
       ]
     }
@@ -2980,7 +2992,7 @@
     "valuation": {
       "provider": "danjuan",
       "status": "ok",
-      "date": "2026-12-07"
+      "date": "2026-12-08"
     },
     "nav": {
       "provider": "eastmoney",
@@ -3010,12 +3022,6 @@
   },
   "warnings": [],
   "history": [
-    {
-      "date": "2026-01-30",
-      "efund_m60": 0.002133712660028486,
-      "spcl_m60": -0.04493887960601528,
-      "h30269_etf_m60": -0.04715173334881828
-    },
     {
       "date": "2026-02-06",
       "efund_m60": -0.0007097232079489313,
@@ -3392,6 +3398,19 @@
       "efund_m60": -0.009264497878359146,
       "spcl_m60": 0.08000380517503802,
       "h30269_etf_m60": 0.027885313331720285
+    },
+    {
+      "date": "2026-12-09",
+      "h30269_pe_pct": 0.7948,
+      "h30269_pb_pct": 0.6796,
+      "h30269_dividend_yield": 0.0454,
+      "efund_pe_pct": null,
+      "efund_pb_pct": null,
+      "spcl_pe_pct": null,
+      "spcl_pb_pct": null,
+      "efund_m60": 0.0017155110793423134,
+      "spcl_m60": 0.08509412216673073,
+      "h30269_etf_m60": 0.03149606299212593
     }
   ]
 }
